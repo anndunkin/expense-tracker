@@ -4,6 +4,18 @@ All notable changes to ExpenseTrack are documented here.
 
 ---
 
+## [Unreleased]
+
+### Security
+- Added Electron Builder's `minimatch` 11.0.1 override and a `postcss-selector-parser` 6.1.5 override for Tailwind; preserved the existing `keyv` and `cacheable-request` pins.
+
+### Changed
+- Refreshed the outdated resolver, React Query, Axios, BufferUtil, dotenv, Framer Motion, Lucide, React Hook Form, resizable-panels, Recharts, Tailwind Merge, and ws dependencies with in-range patch and minor updates.
+- Updated the release workflow to Node.js 22 to match the Electron toolchain's declared runtime.
+
+### Validation
+- `npm audit` reports zero vulnerabilities; all 7 report-order tests, the TypeScript check, and production build pass.
+
 ## [1.1.7] — 2026-11-02
 
 ### Security
