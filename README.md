@@ -2,6 +2,8 @@
 
 A professional desktop expense reporting application for Windows. Supports monthly and travel expense reports with foreign currency conversion, corporate credit card tracking, mileage reimbursement, and printable PDF-ready output.
 
+**Current release: v1.1.8**
+
 ---
 
 ## Features
@@ -57,7 +59,9 @@ The UI wrapper layer was updated for [React DayPicker v10](https://daypicker.dev
 [react-resizable-panels v4](https://github.com/bvaughn/react-resizable-panels/blob/main/CHANGELOG.md),
 and [Recharts 3](https://github.com/recharts/recharts/wiki/3.0-migration-guide).
 `better-sqlite3` intentionally remains on the verified 12.x line
-(`^12.11.1`): version 13.x segfaults in this Node 20 sandbox. The required
+(`^12.11.1`): the 13.x major was not included in this release. The Windows
+release workflow uses Node.js 22 and refreshes the native binding for Electron.
+The required
 `keyv@4.5.4` and `cacheable-request@7.0.4` security overrides remain exact.
 
 ---
@@ -81,7 +85,7 @@ ExpenseTrack.exe  (Electron shell)
 │   └── index.html + assets/
 │
 └── resources/native/
-    └── better_sqlite3.node     Windows x64 native SQLite binding (ABI 145)
+    └── better_sqlite3.node     Windows x64 native SQLite binding (Electron ABI 148)
 ```
 
 ### Key design decisions
@@ -99,7 +103,7 @@ ExpenseTrack.exe  (Electron shell)
 ## Development Setup
 
 ### Prerequisites
-- Node.js 20+
+- Node.js 22+
 - npm 10+
 
 ### Install dependencies

@@ -43,16 +43,13 @@ module.exports = async function afterPack(context) {
   const rcedit = rceditPaths.find(p => fs.existsSync(p));
 
   if (!rcedit) {
-    console.warn('[afterPack] rcedit not found — skipping icon + version embed');
-    return;
+    throw new Error('[afterPack] rcedit not found; refusing to package an executable without the app icon');
   }
   if (!fs.existsSync(exePath)) {
-    console.warn('[afterPack] exe not found at', exePath);
-    return;
+    throw new Error('[afterPack] packaged executable not found at ' + exePath);
   }
   if (!fs.existsSync(resolvedIco)) {
-    console.warn('[afterPack] icon.ico not found at', resolvedIco);
-    return;
+    throw new Error('[afterPack] application icon not found at ' + resolvedIco);
   }
 
   // Pad version to 4-part format required by Windows (e.g. "1.1.0" → "1.1.0.0")

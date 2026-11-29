@@ -23,10 +23,10 @@ jobs:
           fetch-depth: 0
 
       # ── 2. Set up Node.js ────────────────────────────────────────────────────
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       # ── 3. Install dependencies ─────────────────────────────────────────────
@@ -66,6 +66,37 @@ jobs:
         env:
           # No signing certificate configured in CI — produces a valid unsigned installer.
           CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Verify packaged SQLite binding and executable icon
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rebuiltPath = 'node_modules/better-sqlite3/build/Release/better_sqlite3.node'
+          $vendoredPath = 'build/native-win-x64/better_sqlite3.node'
+          $packagedPath = 'dist-electron/win-unpacked/resources/native/better_sqlite3.node'
+          $rebuiltHash = (Get-FileHash $rebuiltPath -Algorithm SHA256).Hash
+          $vendoredHash = (Get-FileHash $vendoredPath -Algorithm SHA256).Hash
+          $packagedHash = (Get-FileHash $packagedPath -Algorithm SHA256).Hash
+          if (($rebuiltHash -ne $vendoredHash) -or ($rebuiltHash -ne $packagedHash)) {
+            throw 'Rebuilt, vendored and packaged SQLite bindings must match'
+          }
+          Write-Host "PASS: rebuilt, vendored and packaged SQLite bindings match ($rebuiltHash)"
+
+          Add-Type -AssemblyName System.Drawing
+          function Get-IconHash([string]$path) {
+            $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $path).Path)
+            if (-not $icon) { throw "Unable to extract executable icon from $path" }
+            $stream = New-Object System.IO.MemoryStream
+            $icon.ToBitmap().Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            [Convert]::ToHexString($sha.ComputeHash($stream.ToArray()))
+          }
+          $productName = (Get-Content package.json | ConvertFrom-Json).build.productName
+          $appExe = Join-Path 'dist-electron/win-unpacked' "$productName.exe"
+          $stockIcon = Get-IconHash 'node_modules/electron/dist/electron.exe'
+          $appIcon = Get-IconHash $appExe
+          if ($stockIcon -eq $appIcon) { throw 'Packaged app still has the stock Electron executable icon' }
+          Write-Host "PASS: packaged executable embeds a non-default application icon ($appIcon)"
 
       # ── 8. Extract version from tag (strips leading 'v') ─────────────────────
       - name: Extract version
