@@ -99,7 +99,9 @@ jobs:
               $bitmap.Dispose()
             }
           }
-          $productName = (Get-Content package.json | ConvertFrom-Json).build.productName
+          $productNameMatch = Select-String -Path 'electron-builder.yml' -Pattern '^productName:\s*(.+)\s*$' | Select-Object -First 1
+          if (-not $productNameMatch) { throw 'Could not read productName from electron-builder.yml' }
+          $productName = $productNameMatch.Matches[0].Groups[1].Value.Trim().Trim('"').Trim("'")
           $appExe = Join-Path 'dist-electron/win-unpacked' "$productName.exe"
           $sourceIconFile = (Resolve-Path 'electron/icon.ico').Path
           $appExeFile = (Resolve-Path $appExe).Path
