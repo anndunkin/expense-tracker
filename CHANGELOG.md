@@ -13,7 +13,7 @@ All notable changes to ExpenseTrack are documented here.
 - Pinned GitHub Actions to verified release commit SHAs and enabled pull-request validation without publishing a release.
 
 ### Validation
-- The updated lockfile reports zero npm audit vulnerabilities. Windows runtime and installer checks are configured to run on the pull request.
+- The updated lockfile reports zero npm audit vulnerabilities. Windows runtime and installer checks run on the pull request; the repair test waits for process shutdown and retries executable removal.
 
 ## [1.1.8] - 2026-11-29
 
