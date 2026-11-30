@@ -5,6 +5,7 @@ on:
   push:
     tags:
       - 'v*'
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -18,13 +19,13 @@ jobs:
     steps:
       # ── 1. Checkout full history so the tag commit is available ──────────────
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
       # ── 2. Set up Node.js ────────────────────────────────────────────────────
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -115,8 +116,36 @@ jobs:
           if ($sourceHash -ne $appHash) { throw "Packaged app icon does not match electron/icon.ico (source: $sourceHash, app: $appHash)" }
           Write-Host "PASS: packaged executable icon matches electron/icon.ico ($appHash)"
 
+      - name: Smoke test installer install, launch, and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Get-ChildItem 'dist-electron' -Filter '*Setup*.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Windows setup installer was not produced' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'ExpenseTrackerSmoke'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent install failed with exit code $($install.ExitCode)" }
+          $appExe = Get-ChildItem $installDir -Filter '*.exe' -File | Where-Object { $_.Name -notlike 'Uninstall*' } | Select-Object -First 1
+          if (-not $appExe) { throw 'Installed application executable was not found' }
+          $app = Start-Process -FilePath $appExe.FullName -ArgumentList @('--no-sandbox', '--disable-gpu') -PassThru
+          Start-Sleep -Seconds 8
+          $app.Refresh()
+          if ($app.HasExited -and $app.ExitCode -ne 0) { throw "Installed app exited with code $($app.ExitCode)" }
+          if (-not $app.HasExited) { & taskkill.exe /PID $app.Id /T /F | Out-Null }
+          Remove-Item -LiteralPath $appExe.FullName -Force
+          $repair = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
+          if ($repair.ExitCode -ne 0) { throw "Installer repair failed with exit code $($repair.ExitCode)" }
+          if (-not (Test-Path $appExe.FullName)) { throw 'Installer repair did not restore the application executable' }
+          $uninstaller = Get-ChildItem $installDir -Filter 'Uninstall*.exe' -File | Select-Object -First 1
+          if (-not $uninstaller) { throw 'Installed uninstaller was not found' }
+          $remove = Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "Silent uninstall failed with exit code $($remove.ExitCode)" }
+          if (Test-Path $appExe.FullName) { throw 'Application executable remains after uninstall' }
+          Write-Host 'PASS: installer install, application launch, and uninstall'
+
       # ── 8. Extract version from tag (strips leading 'v') ─────────────────────
       - name: Extract version
+        if: startsWith(github.ref, 'refs/tags/v')
         id: version
         shell: bash
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
@@ -132,6 +161,7 @@ jobs:
 
       # ── 10. Extract release notes for this version from CHANGELOG.md ──────────
       - name: Extract release notes
+        if: startsWith(github.ref, 'refs/tags/v')
         id: release_notes
         shell: bash
         run: |
@@ -145,7 +175,8 @@ jobs:
 
       # ── 11. Create GitHub Release and upload assets ───────────────────────────
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           name: "Expense Track v${{ steps.version.outputs.VERSION }}"
           tag_name: ${{ github.ref_name }}

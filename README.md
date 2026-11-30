@@ -2,7 +2,7 @@
 
 A professional desktop expense reporting application for Windows. Supports monthly and travel expense reports with foreign currency conversion, corporate credit card tracking, mileage reimbursement, and printable PDF-ready output.
 
-**Current release: v1.1.8**
+**Current release: v1.1.9**
 
 ---
 
