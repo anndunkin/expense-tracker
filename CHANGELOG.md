@@ -6,6 +6,15 @@ All notable changes to ExpenseTrack are documented here.
 
 ## [Unreleased]
 
+## [1.1.9] - 2026-11-29
+
+### Changed
+- Updated `@hookform/resolvers` to 7.0.10, `lucide-react` to 1.84.0, and `recharts` to 3.11.3.
+- Pinned GitHub Actions to verified release commit SHAs and enabled pull-request validation without publishing a release.
+
+### Validation
+- The updated lockfile reports zero npm audit vulnerabilities. Windows runtime and installer checks run on the pull request; the repair test waits for process shutdown and retries executable removal.
+
 ## [1.1.8] - 2026-11-29
 
 ### Security
