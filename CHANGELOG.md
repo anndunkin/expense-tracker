@@ -6,6 +6,15 @@ All notable changes to ExpenseTrack are documented here.
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-27
+
+### Security
+- The app's local server now accepts requests only from the app's own window. Requests addressed to another host name, or sent by another website or local app, are refused. Form posts were already refused.
+- The server always listens on this computer only; the unused `HOST` setting that could change that is gone.
+
+### Validation
+- Added 12 security tests for requests from other websites. The upgrade test now also covers 1.3.1.
+
 ## [1.3.1] - 2026-12-27
 
 ### Changed

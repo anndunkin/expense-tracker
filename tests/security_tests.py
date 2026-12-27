@@ -308,6 +308,50 @@ assert_status("8d: unicode edge cases in name handled (200/400)", s, [200, 201, 
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+section("9. REQUESTS FROM OTHER WEBSITES")
+import http.client
+from urllib.parse import urlsplit
+_u = urlsplit(BASE)
+OWN = f"127.0.0.1:{_u.port}"
+JS = {"Content-Type": "application/json"}
+EVIL = json.dumps({"name": "CrossSite", "type": "monthly", "submitterName": "T", "status": "draft"})
+
+def raw(method, path, headers, body=None):
+    """Send exactly these headers, including Host."""
+    c = http.client.HTTPConnection(_u.hostname, _u.port, timeout=10)
+    c.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+    data = body.encode() if body is not None else None
+    if data is not None:
+        headers = {**headers, "Content-Length": str(len(data))}
+    for k, v in headers.items():
+        c.putheader(k, v)
+    c.endheaders(data)
+    r = c.getresponse()
+    r.read()
+    c.close()
+    return r.status
+
+for label, want, args in [
+    ("9a: foreign Host rejected (read)", 403, ("GET", "/api/reports", {"Host": "evil.example"})),
+    ("9b: foreign Host rejected (page)", 403, ("GET", "/", {"Host": "evil.example"})),
+    ("9c: foreign Host with our port rejected", 403, ("GET", "/api/reports", {"Host": f"evil.example:{_u.port}"})),
+    ("9d: foreign Origin rejected", 403, ("POST", "/api/reports", {"Host": OWN, "Origin": "https://evil.example", **JS}, EVIL)),
+    ("9e: Origin 'null' rejected", 403, ("POST", "/api/reports", {"Host": OWN, "Origin": "null", **JS}, EVIL)),
+    ("9f: another local app's Origin rejected", 403, ("POST", "/api/reports", {"Host": OWN, "Origin": "http://127.0.0.1:1", **JS}, EVIL)),
+    ("9g: foreign Origin DELETE rejected", 403, ("DELETE", "/api/reports/1", {"Host": OWN, "Origin": "https://evil.example"})),
+    ("9h: Sec-Fetch-Site cross-site rejected", 403, ("GET", "/api/reports", {"Host": OWN, "Sec-Fetch-Site": "cross-site"})),
+    ("9i: form post rejected", 415, ("POST", "/api/reports", {"Host": OWN, "Content-Type": "application/x-www-form-urlencoded"}, "name=CrossSite")),
+    ("9j: the app's own Origin accepted", 200, ("GET", "/api/reports", {"Host": OWN, "Origin": f"http://{OWN}", "Sec-Fetch-Site": "same-origin"})),
+    ("9k: localhost accepted", 200, ("GET", "/api/reports", {"Host": f"localhost:{_u.port}"})),
+]:
+    assert_status(label, raw(*args), [want])
+if any(r["name"] == "CrossSite" for r in requests.get(f"{BASE}/api/reports").json()):
+    fail("9l: a rejected request created a report")
+else:
+    ok("9l: rejected requests created nothing")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 print(f"\n{'═'*62}")
 print(f"\n  RESULTS: {PASS} passed, {FAIL} failed")
 if FAIL == 0:

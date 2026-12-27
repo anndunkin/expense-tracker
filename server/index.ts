@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "node:http";
+import { localRequestsOnly } from "./local-guard";
 
 const app = express();
 const httpServer = createServer(app);
@@ -14,6 +15,9 @@ declare module "http" {
   }
 }
 
+app.disable("x-powered-by");
+app.use(localRequestsOnly);
+
 app.use(
   express.json({
     limit: "50000b",  // 50,000 bytes — test sends 51,000+ char body to verify 413
@@ -22,8 +26,6 @@ app.use(
     },
   }),
 );
-
-app.use(express.urlencoded({ extended: false, limit: "50000b" }));
 
 // Catch body-too-large errors immediately, before any other middleware
 // (must be a 4-argument function to be treated as an error handler by Express)
@@ -110,8 +112,8 @@ app.use((req, res, next) => {
 
   // Bind to loopback only. This is a single-user desktop application; there is
   // no reason to expose the API and SQLite-backed data on every interface.
-  // Override with HOST if a non-desktop deployment ever needs it.
-  const host = process.env.HOST || "127.0.0.1";
+  // local-guard.ts only accepts requests addressed to this computer.
+  const host = "127.0.0.1";
 
   // Fail loudly on a port collision instead of leaving the caller to poll a
   // port that is answered by some *other* process.
