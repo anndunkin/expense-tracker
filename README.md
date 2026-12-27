@@ -2,7 +2,7 @@
 
 A professional desktop expense reporting application for Windows. Supports monthly and travel expense reports with foreign currency conversion, corporate credit card tracking, mileage reimbursement, and printable PDF-ready output.
 
-**Current release: v1.2.1**
+**Current release: v1.2.2**
 
 ---
 
@@ -33,10 +33,10 @@ A professional desktop expense reporting application for Windows. Supports month
 
 | Layer | Technology |
 |---|---|
-| Desktop shell | [Electron](https://www.electronjs.org/) 43 |
+| Desktop shell | [Electron](https://www.electronjs.org/) 45 |
 | Frontend | [React](https://react.dev/) 19, [Vite](https://vite.dev/) 8, [Tailwind CSS](https://tailwindcss.com/) 4, [shadcn/ui](https://ui.shadcn.com/) |
 | Backend | [Express](https://expressjs.com/) 5 (runs in-process inside Electron) |
-| Database | [SQLite](https://www.sqlite.org/) via [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) 12 + [Drizzle ORM](https://orm.drizzle.team/) |
+| Database | [SQLite](https://www.sqlite.org/) via [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) 13 + [Drizzle ORM](https://orm.drizzle.team/) |
 | Validation | [Zod](https://zod.dev/) 4 — enforced on every API write path |
 | Exchange rates | [open.er-api.com](https://www.exchangerate-api.com/) (free tier, no key required) — 1-hour cache |
 | Bundler | [Vite](https://vite.dev/) 8 + [esbuild](https://esbuild.github.io/) — client and single-file `dist/index.cjs` server bundle |
@@ -58,10 +58,9 @@ guide](https://zod.dev/v4/changelog).
 The UI wrapper layer was updated for [React DayPicker v10](https://daypicker.dev/upgrading),
 [react-resizable-panels v4](https://github.com/bvaughn/react-resizable-panels/blob/main/CHANGELOG.md),
 and [Recharts 3](https://github.com/recharts/recharts/wiki/3.0-migration-guide).
-`better-sqlite3` intentionally remains on the verified 12.x line
-(`^12.11.1`): the 13.x major was not included in this release. The Windows
-release workflow uses Node.js 22 and refreshes the native binding for Electron.
-The required
+`better-sqlite3` is on 13.x and Electron on 45.x (since v1.2.2). SQLite now ships
+one native binary that works across Node.js and Electron versions, so releases no
+longer rebuild it. The required
 `keyv@4.5.4` and `cacheable-request@7.0.4` security overrides remain exact.
 
 ---
@@ -85,7 +84,7 @@ ExpenseTrack.exe  (Electron shell)
 │   └── index.html + assets/
 │
 └── resources/native/
-    └── better_sqlite3.node     Windows x64 native SQLite binding (Electron ABI 148)
+    └── better_sqlite3.node     Windows x64 native SQLite binding (from better-sqlite3)
 ```
 
 ### Key design decisions
@@ -128,12 +127,11 @@ Produces:
 
 ### Build Windows app
 ```bash
-# Requires a Windows native binary compatible with Electron 43 in node_modules/better-sqlite3/build/Release/
 npm run build:electron
 ```
 Output: `dist-electron/win-unpacked/` and `dist-electron/ExpenseTrack-<version>-Windows-x64.zip`
 
-> **Note for cross-compilation:** Building on Linux requires a Windows prebuilt binary for the installed `better-sqlite3` and Electron versions. Download the matching asset from the [better-sqlite3 releases page](https://github.com/WiseLibs/better-sqlite3/releases) and extract `better_sqlite3.node` to `node_modules/better-sqlite3/build/Release/` before running electron-builder.
+> **Note for cross-compilation:** The Windows SQLite binary is included in the `better-sqlite3` package, so no separate download is needed.
 
 ---
 

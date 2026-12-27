@@ -49,7 +49,7 @@ function startServer(port) {
 
       // Native SQLite binding location
       const nativeBinding = isDev
-        ? path.join(__dirname, "..", "node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node")
+        ? path.join(__dirname, "..", "node_modules", "better-sqlite3", "prebuilds", `${process.platform}-${process.arch}.node`)
         : path.join(process.resourcesPath, "native", "better_sqlite3.node");
 
       // Server bundle location

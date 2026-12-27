@@ -30,11 +30,10 @@ extraResources:
   # Fully self-contained Express server bundle (all JS deps inlined by esbuild)
   - from: dist/index.cjs
     to: server/index.cjs
-  # Native SQLite binary: Windows x64 build for Electron 43.4.0 (ABI 148).
-  # Recovered from the v1.1.5 installer; see build/native-win-x64/README.md.
-  # Vendored explicitly so the Windows installer can be built from any host (Linux,
-  # macOS, Windows) without producing a Linux/macOS .node by accident.
-  - from: build/native-win-x64/better_sqlite3.node
+  # Native SQLite binary: the Windows x64 Node-API build published inside the
+  # better-sqlite3 package. It works with any Electron version, and naming it
+  # explicitly keeps Linux/macOS binaries out of the Windows installer.
+  - from: node_modules/better-sqlite3/prebuilds/win32-x64.node
     to: native/better_sqlite3.node
   # Built React frontend
   - from: dist/public
