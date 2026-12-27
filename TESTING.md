@@ -57,9 +57,9 @@ python3 tests/boundary_tests.py
 
 ## Test Coverage
 
-### 1. Security Tests — 34 tests
+### 1. Security Tests — 50 tests
 
-Located in `tests/security_tests.py`. Covers 8 attack categories:
+Located in `tests/security_tests.py`. Covers 9 attack categories:
 
 | Category | Tests | What's verified |
 |---|---|---|
@@ -71,8 +71,9 @@ Located in `tests/security_tests.py`. Covers 8 attack categories:
 | Malformed Input | 5 | Missing required fields, wrong types, oversized strings rejected cleanly |
 | IDOR | 6 | Operations on non-existent IDs return 404; items cannot cross report boundaries |
 | Header Injection | 4 | `X-Powered-By` absent; CRLF sequences in fields don't split responses |
+| Requests From Other Websites | 12 | Foreign `Host`, `Origin` and `Sec-Fetch-Site` values and form posts are refused; the app's own requests pass |
 
-**All 34 tests pass.**
+**All 50 tests pass.**
 
 ---
 

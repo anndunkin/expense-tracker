@@ -60,8 +60,6 @@ function startServer(port) {
       // Set env vars before requiring the server — storage.ts reads these at module load time
       process.env.DATA_DIR = dataDir;
       process.env.PORT = String(port);
-      // Loopback-only bind: this is a single-user desktop app.
-      process.env.HOST = "127.0.0.1";
       process.env.NODE_ENV = "production";
       process.env.BETTER_SQLITE3_BINDING = nativeBinding;
       // STATIC_DIR tells static.ts where the built React frontend lives.

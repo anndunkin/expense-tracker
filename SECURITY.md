@@ -66,7 +66,9 @@ Express only registers handlers for the specific HTTP methods used. Unregistered
 
 ## Local Application Scope
 
-ExpenseTrack is a local desktop application. The Express server binds to `localhost:5000` only — it is not accessible from other machines on the network.
+ExpenseTrack is a local desktop application. The Express server listens on `127.0.0.1` only, on a free port chosen at launch, so other machines on the network cannot reach it.
+
+Websites open in a browser on the same computer could still try to send it requests. `server/local-guard.ts` refuses any request whose `Host` is not this server's own address (DNS rebinding), and any API request whose `Origin` or `Sec-Fetch-Site` header names another site (cross-site requests). Request bodies must be `application/json`.
 
 There is no authentication layer because the application is single-user and local. User data is stored in `%APPDATA%/ExpenseTrack/data.db`.
 
