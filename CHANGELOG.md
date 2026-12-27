@@ -6,6 +6,28 @@ All notable changes to ExpenseTrack are documented here.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- Mileage rates can be viewed, added, edited, and deleted in Settings, each with an effective date. Deleting a rate asks for confirmation. Invalid dates, duplicate dates, and out-of-range rates are rejected.
+- The report editor flags mileage whose saved rate differs from the rate for its date, with a one-click option to recalculate that item.
+
+### Changed
+- Mileage uses the rate in effect on the expense date: $0.725/mile from January 1, 2026 and $0.76/mile from July 1, 2026 ([IRS standard mileage rates](https://www.irs.gov/tax-professionals/standard-mileage-rates)). The latest rate continues until a newer one is added. Prepaid mileage uses the report's submitted date, or today's date while it is a draft.
+- Saved mileage amounts are not recalculated by this update or by later rate changes. Printed reports show the rate each amount was calculated with.
+
+### Fixed
+- The "Report saved" message no longer prints over items at the bottom of PDF pages.
+- Expense items no longer split across printed pages, and the summary, signatures, and footer stay together.
+- New items and submitted dates use the local date. Previously, evening entries could be dated the next day.
+
+### Security
+- Cleared 18 npm audit advisories published since 1.1.9, mostly in build tools: updated `vite` to 8.4.6, `axios` to 1.23.0, `cross-spawn` to 7.1.2, and `es-toolkit` to 1.54.0, and set overrides for `tar` 8.1.12, `node-gyp` 13.2.0 (the first version compatible with `tar` 8), `minimatch` 11.0.10, `postcss-selector-parser` 6.1.6, and Electron Builder's `semver` 7.8.6.
+- Updated the bundled Electron runtime to 43.10.1. The `keyv` and `cacheable-request` pins are unchanged.
+
+### Validation
+- Added mileage rate tests and an Electron test that prints a multi-page PDF from the built app. Both run in the Windows release workflow.
+
 ## [1.1.9] - 2026-11-29
 
 ### Changed

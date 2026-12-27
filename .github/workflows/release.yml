@@ -57,9 +57,18 @@ jobs:
       - name: Test report ordering
         run: npm run test:report-order
 
+      - name: Test mileage rates
+        run: npm run test:mileage
+
       # ── 6. Build client + server bundle (esbuild + vite) ─────────────────────
       - name: Build
         run: npm run build
+
+      - name: Test PDF rendering and mileage settings
+        shell: bash
+        run: npm run test:pdf
+        env:
+          PDF_TEST_OUT: ${{ runner.temp }}/pdf-test
 
       # ── 7. Package with electron-builder (nsis) ──────────────────────────────
       - name: Package Windows installer
@@ -158,6 +167,68 @@ jobs:
           if ($remove.ExitCode -ne 0) { throw "Silent uninstall failed with exit code $($remove.ExitCode)" }
           if (Test-Path $appExe.FullName) { throw 'Application executable remains after uninstall' }
           Write-Host 'PASS: installer install, application launch, and uninstall'
+
+      - name: Test upgrade from 1.1.9 keeps saved reports
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $uninstallKeys = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          function Get-Installed { @(Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Expense Track*' }) }
+          function Install-Setup([string]$path, [string]$version) {
+            $p = Start-Process -FilePath $path -ArgumentList '/S' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Install of $version failed with exit code $($p.ExitCode)" }
+            $found = Get-Installed
+            if ($found.Count -ne 1 -or $found[0].DisplayVersion -ne $version) { throw "Expected one install at $version, found: $($found.DisplayVersion -join ', ')" }
+            if ($found[0].UninstallString -notmatch '^"?(.+?\.exe)') { throw "Unreadable uninstall entry: $($found[0].UninstallString)" }
+            $exe = Join-Path (Split-Path $Matches[1]) 'Expense Track.exe'
+            Write-Host "Installed $version at $exe"
+            if (-not (Test-Path $exe)) { throw "Installed app not found at $exe" }
+            $exe
+          }
+          function Start-App([string]$exe) {
+            Start-Process -FilePath $exe -ArgumentList '--no-sandbox', '--disable-gpu' | Out-Null
+            for ($i = 0; $i -lt 60; $i++) {
+              Start-Sleep -Seconds 1
+              $ids = @(Get-Process -Name 'Expense Track' -ErrorAction SilentlyContinue).Id
+              if (-not $ids) { continue }
+              foreach ($c in @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $ids -contains $_.OwningProcess })) {
+                try {
+                  Invoke-RestMethod "http://127.0.0.1:$($c.LocalPort)/api/settings" -TimeoutSec 3 | Out-Null
+                  return "http://127.0.0.1:$($c.LocalPort)"
+                } catch { }
+              }
+            }
+            Get-Process -Name 'Expense Track' -ErrorAction SilentlyContinue | Format-Table Id, MainWindowTitle | Out-Host
+            Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq '127.0.0.1' } | Format-Table LocalPort, OwningProcess | Out-Host
+            throw "App server did not start: $exe"
+          }
+          function Stop-App {
+            Get-Process -Name 'Expense Track' -ErrorAction SilentlyContinue | Stop-Process -Force
+            for ($i = 0; $i -lt 30 -and (Get-Process -Name 'Expense Track' -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
+          }
+
+          $old = Join-Path $env:RUNNER_TEMP 'previous'
+          gh release download v1.1.9 --repo $env:GITHUB_REPOSITORY --pattern '*Setup.exe' --dir $old
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download 1.1.9' }
+          $base = Start-App (Install-Setup (Get-ChildItem $old -Filter '*.exe').FullName '1.1.9')
+          $json = @{ ContentType = 'application/json' }
+          $report = Invoke-RestMethod "$base/api/reports" -Method Post @json -Body (@{ name = 'Upgrade test'; type = 'monthly'; submitterName = 'Test User'; status = 'complete' } | ConvertTo-Json)
+          Invoke-RestMethod "$base/api/reports/$($report.id)/items" -Method Post @json -Body (@{
+            date = '2026-08-10'; purpose = 'Drive'; category = 'Mileage Reimbursement'; isMileage = $true; miles = 100
+            amount = 72.5; amountUsd = 72.5; currency = 'USD'; exchangeRate = 1 } | ConvertTo-Json) | Out-Null
+          $before = Invoke-RestMethod "$base/api/reports/$($report.id)" | ConvertTo-Json -Depth 10
+          if ($before -notmatch '72\.5') { throw 'Test report was not saved by 1.1.9' }
+          Stop-App
+
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $setup = (Get-ChildItem 'dist-electron' -Filter '*Setup*.exe' | Select-Object -First 1).FullName
+          $base = Start-App (Install-Setup $setup $version)
+          $after = Invoke-RestMethod "$base/api/reports/$($report.id)" | ConvertTo-Json -Depth 10
+          Stop-App
+          if ($before -ne $after) { throw "Saved report changed during upgrade.`nBefore: $before`nAfter: $after" }
+          Write-Host "PASS: upgrade from 1.1.9 to $version kept the saved report unchanged"
 
       # ── 8. Extract version from tag (strips leading 'v') ─────────────────────
       - name: Extract version

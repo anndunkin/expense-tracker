@@ -2,7 +2,7 @@
 
 A professional desktop expense reporting application for Windows. Supports monthly and travel expense reports with foreign currency conversion, corporate credit card tracking, mileage reimbursement, and printable PDF-ready output.
 
-**Current release: v1.1.9**
+**Current release: v1.2.0**
 
 ---
 
@@ -13,7 +13,7 @@ A professional desktop expense reporting application for Windows. Supports month
 - **Travel** — Airfare, Public Transportation, Rental Car, Gas, Meals, Meeting Registration, Supplies, Mileage Reimbursement, Miscellaneous
 
 ### Financial Tracking
-- **Mileage reimbursement** — enter miles; amount calculated automatically at the current IRS federal rate ($0.725/mile for 2026)
+- **Mileage reimbursement** — enter miles; the amount is calculated from the IRS rate in effect on the expense date ($0.725/mile from January 1, 2026; $0.76/mile from July 1, 2026). Rates can be added, edited, or deleted in **Settings → Mileage Rates**. Changing a rate never changes saved mileage; the editor flags items whose saved rate differs from the rate for their date
 - **Foreign currency** — enter amounts in any of 20 supported currencies; live exchange rates convert to USD automatically; both original and USD amounts appear on the report
 - **Corporate credit card** — mark individual items as billed to corporate card; report totals split between reimbursable and corporate card amounts
 - **Tax deductibility** — all items are 100% deductible except meals (50%); tax-deductible subtotal calculated automatically

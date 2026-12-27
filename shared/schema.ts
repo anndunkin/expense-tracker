@@ -143,6 +143,7 @@ export const SETTINGS_KEYS = {
   MONTHLY_HEADER: "monthlyReportHeader",
   TRAVEL_HEADER: "travelReportHeader",
   DEFAULT_SAVE_LOCATION: "defaultSaveLocation",
+  MILEAGE_RATES: "mileageRates", // JSON list; see shared/mileage.ts for defaults
 } as const;
 
 export const DEFAULT_SETTINGS: Record<string, string> = {

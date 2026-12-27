@@ -16,6 +16,26 @@ These cover prepaid-first chronological ordering, entry-order permutations,
 same-date stability, missing/invalid dates, non-mutation, and actual rendered
 monthly/travel report tables and totals using fixture data.
 
+Mileage rate tests also need no running server:
+
+```bash
+npm run test:mileage
+```
+
+The PDF and settings test runs in Electron against the built app with a
+temporary database. It prints a multi-page report while "Report saved" is
+showing, checks that nothing floats over the page, and exercises rate editing
+and date-based mileage through the real interface:
+
+```bash
+npm run build
+npm run test:pdf
+```
+
+It needs a `better-sqlite3` binding built for Electron (`npx electron-rebuild -f
+-w better-sqlite3`), or set `TEST_SQLITE_BINDING` to one. Set `PDF_TEST_OUT` to
+keep the PDFs and screenshots.
+
 Start the development server first:
 ```bash
 npm run dev
@@ -135,3 +155,7 @@ EXPENSE_TRACK_BASE=http://127.0.0.1:<port> python3 tests/security_tests.py
 - **End-to-end UI tests** — No Playwright/Selenium tests against the browser UI.
 - **Performance tests** — No load or stress testing. This is a single-user local application.
 - **Electron packaging tests** — The packaged `.exe` is not automatically tested; it is manually verified on a Windows machine. Port allocation and server identity, however, *are* covered headlessly by `tests/port_isolation_tests.cjs`.
+
+## Upgrade test
+
+The Windows workflow installs 1.1.9 from its GitHub release, saves a report, installs the new build over it, and checks that the saved report is unchanged and only one version is installed.

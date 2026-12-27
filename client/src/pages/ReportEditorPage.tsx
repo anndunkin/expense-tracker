@@ -21,12 +21,14 @@ import CategoryManagerDialog from "@/components/CategoryManagerDialog";
 import type { ExpenseReport, ExpenseItem, Category } from "@shared/schema";
 import { SETTINGS_KEYS } from "@shared/schema";
 import {
+  type MileageRate, formatRate, localToday, mileageAmount, mileageDate, rateForDate, rateUsed, readMileageRates,
+} from "@shared/mileage";
+import {
   ArrowLeft, Plus, Trash2, Save, FileDown, Printer, FolderOpen,
   Moon, Sun, Receipt, Plane, Calendar, Settings2, DollarSign,
   AlertCircle, FilePlus
 } from "lucide-react";
 
-const MILEAGE_RATE = 0.725; // 2026 IRS rate
 const MEAL_DEDUCTION_RATE = 0.5;
 
 // Common currencies
@@ -187,6 +189,11 @@ export default function ReportEditorPage() {
       return res.json();
     },
   });
+
+  // Mileage rate for an item, chosen by its date
+  const mileageRates = readMileageRates(appSettings[SETTINGS_KEYS.MILEAGE_RATES]);
+  const rateForItem = (date?: string) =>
+    rateForDate(mileageRates, mileageDate(date, reportMeta.dateSubmitted));
 
   // Exchange rate fetch
   const fetchRate = useCallback(async (code: string) => {
@@ -404,7 +411,7 @@ export default function ReportEditorPage() {
     const newItem: ItemRow = {
       _tempId: `tmp_${Date.now()}`,
       reportId: savedReportId || undefined,
-      date: new Date().toISOString().split("T")[0],
+      date: localToday(),
       purpose: "",
       category: categoryNames[0] || "",
       amount: 0,
@@ -439,10 +446,14 @@ export default function ReportEditorPage() {
       if (i !== idx) return item;
       const updated = { ...item, ...patch, _dirty: true };
       // Recalculate USD
-      if ("isMileage" in patch || "miles" in patch) {
-        const miles = patch.miles ?? updated.miles ?? 0;
-        if (patch.isMileage || updated.isMileage) {
-          updated.amountUsd = Math.round(miles * MILEAGE_RATE * 100) / 100;
+      // Mileage is recalculated only when the miles change, the item becomes
+      // mileage, or a new date falls under a different rate. Otherwise the
+      // saved amount stands, so past reports never change on their own.
+      const rateChanged = "date" in patch && rateForItem(item.date) !== rateForItem(updated.date);
+      if ("isMileage" in patch || "miles" in patch || rateChanged) {
+        const miles = updated.miles ?? 0;
+        if (updated.isMileage) {
+          updated.amountUsd = mileageAmount(miles, rateForItem(updated.date));
           updated.amount = updated.amountUsd;
           updated.currency = "USD";
           updated.exchangeRate = 1;
@@ -629,7 +640,7 @@ export default function ReportEditorPage() {
                   status: v,
                   // Auto-fill date submitted when marked complete; clear it if reverted to draft
                   dateSubmitted: v === "complete"
-                    ? (m.dateSubmitted || new Date().toISOString().split("T")[0])
+                    ? (m.dateSubmitted || localToday())
                     : (v === "draft" ? "" : m.dateSubmitted),
                 }))}
               >
@@ -697,6 +708,8 @@ export default function ReportEditorPage() {
                 <ItemRowComponent
                   key={item.id ?? item._tempId}
                   item={item}
+                  mileageRate={rateForItem(item.date)}
+                  mileageRates={mileageRates}
                   idx={idx}
                   rType={rType}
                   categoryNames={categoryNames}
@@ -754,7 +767,8 @@ export default function ReportEditorPage() {
         <div className="flex items-start gap-2 text-xs text-muted-foreground">
           <AlertCircle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" />
           <span>
-            Mileage reimbursed at the 2026 IRS standard rate of <strong>72.5¢ per mile</strong>.
+            Mileage uses the rate in effect on each expense date, currently{" "}
+            <strong>{formatRate(rateForDate(mileageRates, localToday()))} per mile</strong>. Rates can be changed in Settings.
             Meals are tax deductible at 50% per IRS guidelines.
           </span>
         </div>
@@ -913,9 +927,11 @@ export default function ReportEditorPage() {
 
 // ─── Item Row Component ───────────────────────────────────────────────────────
 function ItemRowComponent({
-  item, idx, rType, categoryNames, onUpdate, onRemove, onCurrencyChange
+  item, mileageRate, mileageRates, idx, rType, categoryNames, onUpdate, onRemove, onCurrencyChange
 }: {
   item: ItemRow;
+  mileageRate: number;
+  mileageRates: MileageRate[];
   idx: number;
   rType: "monthly" | "travel";
   categoryNames: string[];
@@ -925,6 +941,12 @@ function ItemRowComponent({
 }) {
   const isMileage = item.category === "Mileage Reimbursement";
   const dateInputRef = useRef<HTMLInputElement>(null);
+
+  // Saved mileage keeps its amount; flag it if the rate for its date differs.
+  const usedRate = item.miles
+    ? rateUsed(item.miles, item.amountUsd ?? 0, mileageRate, mileageRates)
+    : mileageRate;
+  const mileageOutdated = usedRate !== mileageRate;
 
   // Auto-switch isMileage when category changes
   const handleCategoryChange = (val: string) => {
@@ -949,7 +971,7 @@ function ItemRowComponent({
           {item.date === "prepaid" ? (
             <div
               className="h-8 flex items-center justify-center rounded-md border border-blue-400 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 text-xs font-medium cursor-pointer select-none"
-              onClick={() => onUpdate({ date: new Date().toISOString().split("T")[0] })}
+              onClick={() => onUpdate({ date: localToday() })}
               title="Click to enter a date instead"
               data-testid={`input-date-${idx}`}
             >
@@ -980,7 +1002,7 @@ function ItemRowComponent({
           <label className="flex items-center gap-1 cursor-pointer select-none" title="Mark as prepaid — no reimbursement date needed">
             <Checkbox
               checked={item.date === "prepaid"}
-              onCheckedChange={checked => onUpdate({ date: checked ? "prepaid" : new Date().toISOString().split("T")[0] })}
+              onCheckedChange={checked => onUpdate({ date: checked ? "prepaid" : localToday() })}
               className="h-3 w-3"
               data-testid={`checkbox-prepaid-${idx}`}
             />
@@ -1058,7 +1080,7 @@ function ItemRowComponent({
             const val = raw === "" ? 0 : parseFloat(raw);
             if (isNaN(val)) return;
             if (isMileage) {
-              onUpdate({ miles: val, amountUsd: Math.round(val * MILEAGE_RATE * 100) / 100, amount: Math.round(val * MILEAGE_RATE * 100) / 100 });
+              onUpdate({ miles: val, isMileage: true });
             } else {
               onUpdate({ amount: val });
             }
@@ -1069,8 +1091,19 @@ function ItemRowComponent({
         />
         {isMileage && item.miles ? (
           <p className="text-xs text-muted-foreground mt-0.5 px-1">
-            = ${(item.miles * 0.725).toFixed(2)}
+            × {formatRate(usedRate)}
           </p>
+        ) : null}
+        {isMileage && item.miles && mileageOutdated ? (
+          <button
+            type="button"
+            className="text-xs text-left text-amber-700 dark:text-amber-400 underline px-1"
+            title={`This saved amount used ${formatRate(usedRate)}. The rate for this date is ${formatRate(mileageRate)}. Click to recalculate.`}
+            onClick={() => onUpdate({ miles: item.miles })}
+            data-testid={`button-update-mileage-${idx}`}
+          >
+            Review: use {formatRate(mileageRate)}
+          </button>
         ) : null}
       </div>
 

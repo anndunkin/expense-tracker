@@ -6,6 +6,8 @@ import {
   insertExpenseItemSchema, updateExpenseItemSchema,
   insertCategorySchema,
 } from "@shared/schema";
+import { SETTINGS_KEYS } from "@shared/schema";
+import { validateMileageRates } from "@shared/mileage";
 import { z } from "zod";
 
 // Strip the X-Powered-By header globally — no need to advertise our stack
@@ -230,6 +232,12 @@ export async function registerRoutes(httpServer: Server, app: Express) {
       if (typeof v !== "string") {
         return res.status(400).json({ error: `Value for key "${k}" must be a string` });
       }
+    }
+    // Mileage rates drive reimbursement amounts, so reject anything malformed.
+    if (SETTINGS_KEYS.MILEAGE_RATES in patch) {
+      const result = validateMileageRates(patch[SETTINGS_KEYS.MILEAGE_RATES]);
+      if (!result.ok) return res.status(400).json({ error: result.error });
+      patch[SETTINGS_KEYS.MILEAGE_RATES] = JSON.stringify(result.rates);
     }
     res.json(storage.setSettings(patch));
   });
