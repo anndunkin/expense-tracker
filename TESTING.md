@@ -158,7 +158,7 @@ EXPENSE_TRACK_BASE=http://127.0.0.1:<port> python3 tests/security_tests.py
 
 ## Upgrade test
 
-The Windows workflow repeats this for 1.1.9, 1.2.0 and 1.2.1: install that release, save a report with mileage and foreign currency, install the new build over it, and check that the report is unchanged and only one version is installed.
+The Windows workflow repeats this for 1.1.9, 1.2.0, 1.2.1 and 1.2.2: install that release, save a report with mileage and foreign currency, install the new build over it, and check that the report is unchanged and only one version is installed.
 
 ## Exchange rate tests
 

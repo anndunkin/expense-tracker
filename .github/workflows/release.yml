@@ -157,7 +157,7 @@ jobs:
           if (Test-Path $appExe.FullName) { throw 'Application executable remains after uninstall' }
           Write-Host 'PASS: installer install, application launch, and uninstall'
 
-      - name: Test upgrades from 1.1.9, 1.2.0 and 1.2.1 keep saved reports
+      - name: Test upgrades from 1.1.9, 1.2.0, 1.2.1 and 1.2.2 keep saved reports
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -198,7 +198,7 @@ jobs:
             for ($i = 0; $i -lt 30 -and (Get-Process -Name 'Expense Track' -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
           }
 
-          foreach ($from in '1.1.9', '1.2.0', '1.2.1') {
+          foreach ($from in '1.1.9', '1.2.0', '1.2.1', '1.2.2') {
             $old = Join-Path $env:RUNNER_TEMP "previous-$from"
             gh release download "v$from" --repo $env:GITHUB_REPOSITORY --pattern '*Setup.exe' --dir $old
             if ($LASTEXITCODE -ne 0) { throw "Could not download $from" }

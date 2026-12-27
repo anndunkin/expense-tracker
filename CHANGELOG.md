@@ -15,6 +15,7 @@ All notable changes to ExpenseTrack are documented here.
 
 ### Validation
 - Extended the exchange rate tests to cover rates by date, date edits, undated items, days with no rate, and the currency menu.
+- The upgrade test now also covers 1.2.2.
 
 ## [1.2.2] - 2026-12-27
 
