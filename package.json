@@ -1,6 +1,6 @@
 {
   "name": "expensetrack",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "check": "tsc",
     "test:report-order": "tsx --test tests/report-order.test.ts",
     "test:mileage": "tsx --test tests/mileage.test.ts",
+    "test:currency": "tsx --test tests/currency.test.ts",
     "test:pdf": "electron tests/pdf_render_test.cjs",
     "db:push": "drizzle-kit push",
     "build:electron": "npm run build && electron-builder --config electron-builder.yml",

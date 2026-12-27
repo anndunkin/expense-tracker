@@ -29,6 +29,14 @@ async function main() {
   });
   require(path.join(root, "dist", "index.cjs"));
   await waitForOwnServer(port);
+  // Exchange rates come from a stub, so the test controls the rate and outages.
+  let rates = null;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    if (!String(url).startsWith("https://open.er-api.com/")) return realFetch(url, ...rest);
+    if (!rates) throw new Error("offline");
+    return { json: async () => ({ rates }) };
+  };
   const base = `http://127.0.0.1:${port}`;
   const api = async (method, url, body) => {
     const res = await fetch(base + url, {
@@ -83,6 +91,10 @@ async function main() {
     await add({ purpose: `Row-${String(i).padStart(2, "0")}${i % 7 ? "" : " with a long description that wraps onto another line".repeat(3)}`, billedToCard: i > 45 });
   }
 
+  const newCategory = async name => (await api("POST", "/api/categories", { reportType: "travel", name, sortOrder: 99, isDefault: false })).body.id;
+  const hasCategory = async id => (await api("GET", "/api/categories/travel")).body.some(c => c.id === id);
+  const cat1 = await newCategory("Delete me in the editor");
+  const cat2 = await newCategory("Delete me in Settings");
   await win.loadURL(`${base}/#/report/${report.id}`);
   await waitFor(el("input-amount-0"));
   const usd = async id => (await api("GET", `/api/reports/${report.id}`)).body.items.find(i => i.id === id).amountUsd;
@@ -152,11 +164,66 @@ async function main() {
   saved = JSON.parse((await api("GET", "/api/settings")).body.mileageRates);
   assert.equal(saved.length, 2);
 
+  // ── Foreign currency ──────────────────────────────────────────────────────
+  const { body: trip } = await api("POST", "/api/reports", { name: "Currency test", type: "travel", submitterName: "Test User", status: "draft" });
+  const addTo = async item => (await api("POST", `/api/reports/${trip.id}/items`, {
+    date: "2026-06-01", purpose: "Hotel", category: "Supplies", exchangeRate: 1, ...item })).body;
+  const eur1 = await addTo({ currency: "EUR", amount: 100, amountUsd: 120, exchangeRate: 1.2 });
+  const eur2 = await addTo({ currency: "EUR", amount: 50, amountUsd: 60, exchangeRate: 1.2 });
+  const waiting = await addTo({ currency: "GBP", amount: 10, amountUsd: 0 });
+  const oldBug = await addTo({ currency: "EUR", amount: 30, amountUsd: 30 });
+  const item = async id => { const i = (await api("GET", `/api/reports/${trip.id}`)).body.items.find(x => x.id === id); return i && [i.amountUsd, i.exchangeRate]; };
+  const save = async () => { await click("button-file-save"); await new Promise(r => setTimeout(r, 1200)); };
+  await go(`#/report/${trip.id}`);
+  await type("input-amount-0", "110");
+  await save();
+  assert.deepEqual(await item(eur1.id), [132, 1.2], "editing an amount keeps the item's saved rate");
+  assert.deepEqual(await item(waiting.id), [0, 1], "no rate available: USD is not guessed");
+  assert.deepEqual(await item(oldBug.id), [30, 1], "a suspect saved amount is flagged, not changed");
+  fs.writeFileSync(path.join(outDir, "rate-needed.png"), (await win.webContents.capturePage()).toPNG());
+  rates = { EUR: 0.5, GBP: 0.8 };
+  await click("button-get-rate-3");
+  await waitFor(`!${el("button-get-rate-3")}`, "EUR rate");
+  await click("button-get-rate-2");
+  await waitFor(`!${el("button-get-rate-2")}`, "GBP rate");
+  await save();
+  assert.deepEqual(await item(oldBug.id), [60, 2]);
+  assert.deepEqual(await item(waiting.id), [12.5, 1.25]);
+  assert.deepEqual(await item(eur1.id), [132, 1.2], "loading a new rate leaves saved items alone");
+  assert.deepEqual(await item(eur2.id), [60, 1.2], "loading a new rate leaves saved items alone");
+
+  // ── Deleting asks first ───────────────────────────────────────────────────
+  const cancelThenConfirm = async (button, exists) => {
+    await click(button);
+    await waitFor(el("button-confirm-delete"));
+    await click("button-cancel-delete");
+    await waitFor(`!${el("button-confirm-delete")}`);
+    assert.ok(await exists(), "cancel keeps the entry");
+    await click(button);
+    await waitFor(el("button-confirm-delete"));
+    win.setContentSize(500, 300);
+    await new Promise(r => setTimeout(r, 400));
+    const box = await js(`(() => { const r = ${el("button-confirm-delete")}.getBoundingClientRect(); return [r.top >= 0, r.bottom <= innerHeight]; })()`);
+    assert.deepEqual(box, [true, true], "delete button is visible in a small window");
+    fs.writeFileSync(path.join(outDir, `confirm-${button}.png`), (await win.webContents.capturePage()).toPNG());
+    win.setContentSize(1280, 860);
+    await click("button-confirm-delete");
+    await new Promise(r => setTimeout(r, 600));
+    assert.ok(!(await exists()), "confirm deletes the entry");
+  };
+  await cancelThenConfirm("button-remove-item-1", async () => !!(await item(eur2.id)));
+  await click("button-manage-categories");
+  await cancelThenConfirm(`button-delete-category-${cat1}`, () => hasCategory(cat1));
+  await go("#/settings");
+  await waitFor(`[...document.querySelectorAll('[role=tab]')].length`);
+  await js(`[...document.querySelectorAll('[role=tab]')].find(t => t.textContent.includes("Travel")).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))`);
+  await cancelThenConfirm(`button-delete-category-${cat2}`, () => hasCategory(cat2));
+
   await go(`#/report/${report.id}`);
   await waitFor(el("input-amount-0"));
   await new Promise(r => setTimeout(r, 800));
   fs.writeFileSync(path.join(outDir, "editor.png"), (await win.webContents.capturePage()).toPNG());
-  console.log(`PASS: PDF rendering, mileage rates and settings (${outDir})`);
+  console.log(`PASS: PDF rendering, mileage rates, currency and delete confirmations (${outDir})`);
 }
 
 app.whenReady().then(main).then(() => app.exit(0), error => { console.error(error); app.exit(1); });

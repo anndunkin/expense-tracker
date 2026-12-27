@@ -158,4 +158,8 @@ EXPENSE_TRACK_BASE=http://127.0.0.1:<port> python3 tests/security_tests.py
 
 ## Upgrade test
 
-The Windows workflow installs 1.1.9 from its GitHub release, saves a report, installs the new build over it, and checks that the saved report is unchanged and only one version is installed.
+The Windows workflow repeats this for 1.1.9 and 1.2.0: install that release, save a report with mileage and foreign currency, install the new build over it, and check that the report is unchanged and only one version is installed.
+
+## Exchange rate tests
+
+`npm run test:currency` checks the conversion rules. `npm run test:pdf` also covers currency edits with the rate service up and down, and the delete confirmations.
