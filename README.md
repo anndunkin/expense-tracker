@@ -2,7 +2,7 @@
 
 A professional desktop expense reporting application for Windows. Supports monthly and travel expense reports with foreign currency conversion, corporate credit card tracking, mileage reimbursement, and printable PDF-ready output.
 
-**Current release: v1.3.0**
+**Current release: v1.3.1**
 
 ---
 
@@ -63,6 +63,11 @@ one native binary that works across Node.js and Electron versions, so releases n
 longer rebuild it. The required
 `keyv@4.5.4` and `cacheable-request@7.0.4` security overrides remain exact.
 
+v1.3.1 updates the remaining packages to current releases, builds with Node.js 26,
+and removes packages the app did not use, including Supabase, Axios, Framer Motion
+and Passport. `glob`, `inflight`, `rimraf` and `boolean` remain as unsupported
+build-time dependencies of electron-builder; they are not in the installed app.
+
 ---
 
 ## Architecture
@@ -102,7 +107,7 @@ ExpenseTrack.exe  (Electron shell)
 ## Development Setup
 
 ### Prerequisites
-- Node.js 22+
+- Node.js 22 or later (releases are built with 26)
 - npm 10+
 
 ### Install dependencies
