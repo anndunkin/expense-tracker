@@ -181,7 +181,9 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "Install of $version failed with exit code $($p.ExitCode)" }
             $found = Get-Installed
             if ($found.Count -ne 1 -or $found[0].DisplayVersion -ne $version) { throw "Expected one install at $version, found: $($found.DisplayVersion -join ', ')" }
-            $exe = ($found[0].DisplayIcon -split ',')[0].Trim('"')
+            if ($found[0].UninstallString -notmatch '^"?(.+?\.exe)') { throw "Unreadable uninstall entry: $($found[0].UninstallString)" }
+            $exe = Join-Path (Split-Path $Matches[1]) 'Expense Track.exe'
+            Write-Host "Installed $version at $exe"
             if (-not (Test-Path $exe)) { throw "Installed app not found at $exe" }
             $exe
           }
@@ -198,7 +200,9 @@ jobs:
                 } catch { }
               }
             }
-            throw 'App server did not start'
+            Get-Process -Name 'Expense Track' -ErrorAction SilentlyContinue | Format-Table Id, MainWindowTitle | Out-Host
+            Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq '127.0.0.1' } | Format-Table LocalPort, OwningProcess | Out-Host
+            throw "App server did not start: $exe"
           }
           function Stop-App {
             Get-Process -Name 'Expense Track' -ErrorAction SilentlyContinue | Stop-Process -Force
