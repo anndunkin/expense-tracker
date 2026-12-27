@@ -60,6 +60,9 @@ jobs:
       - name: Test mileage rates
         run: npm run test:mileage
 
+      - name: Test exchange rate rules
+        run: npm run test:currency
+
       # ── 6. Build client + server bundle (esbuild + vite) ─────────────────────
       - name: Build
         run: npm run build
@@ -168,7 +171,7 @@ jobs:
           if (Test-Path $appExe.FullName) { throw 'Application executable remains after uninstall' }
           Write-Host 'PASS: installer install, application launch, and uninstall'
 
-      - name: Test upgrade from 1.1.9 keeps saved reports
+      - name: Test upgrades from 1.1.9 and 1.2.0 keep saved reports
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -209,26 +212,35 @@ jobs:
             for ($i = 0; $i -lt 30 -and (Get-Process -Name 'Expense Track' -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
           }
 
-          $old = Join-Path $env:RUNNER_TEMP 'previous'
-          gh release download v1.1.9 --repo $env:GITHUB_REPOSITORY --pattern '*Setup.exe' --dir $old
-          if ($LASTEXITCODE -ne 0) { throw 'Could not download 1.1.9' }
-          $base = Start-App (Install-Setup (Get-ChildItem $old -Filter '*.exe').FullName '1.1.9')
-          $json = @{ ContentType = 'application/json' }
-          $report = Invoke-RestMethod "$base/api/reports" -Method Post @json -Body (@{ name = 'Upgrade test'; type = 'monthly'; submitterName = 'Test User'; status = 'complete' } | ConvertTo-Json)
-          Invoke-RestMethod "$base/api/reports/$($report.id)/items" -Method Post @json -Body (@{
-            date = '2026-08-10'; purpose = 'Drive'; category = 'Mileage Reimbursement'; isMileage = $true; miles = 100
-            amount = 72.5; amountUsd = 72.5; currency = 'USD'; exchangeRate = 1 } | ConvertTo-Json) | Out-Null
-          $before = Invoke-RestMethod "$base/api/reports/$($report.id)" | ConvertTo-Json -Depth 10
-          if ($before -notmatch '72\.5') { throw 'Test report was not saved by 1.1.9' }
-          Stop-App
+          foreach ($from in '1.1.9', '1.2.0') {
+            $old = Join-Path $env:RUNNER_TEMP "previous-$from"
+            gh release download "v$from" --repo $env:GITHUB_REPOSITORY --pattern '*Setup.exe' --dir $old
+            if ($LASTEXITCODE -ne 0) { throw "Could not download $from" }
+            $base = Start-App (Install-Setup (Get-ChildItem $old -Filter '*.exe').FullName $from)
+            $json = @{ ContentType = 'application/json' }
+            $report = Invoke-RestMethod "$base/api/reports" -Method Post @json -Body (@{ name = 'Upgrade test'; type = 'monthly'; submitterName = 'Test User'; status = 'complete' } | ConvertTo-Json)
+            Invoke-RestMethod "$base/api/reports/$($report.id)/items" -Method Post @json -Body (@{
+              date = '2026-08-10'; purpose = 'Drive'; category = 'Mileage Reimbursement'; isMileage = $true; miles = 100
+              amount = 72.5; amountUsd = 72.5; currency = 'USD'; exchangeRate = 1 } | ConvertTo-Json) | Out-Null
+            Invoke-RestMethod "$base/api/reports/$($report.id)/items" -Method Post @json -Body (@{
+              date = '2026-06-15'; purpose = 'Car'; category = 'Supplies'; amount = 100; amountUsd = 132.23; currency = 'GBP'; exchangeRate = 1.3223 } | ConvertTo-Json) | Out-Null
+            $before = Invoke-RestMethod "$base/api/reports/$($report.id)" | ConvertTo-Json -Depth 10
+            if ($before -notmatch '72\.5') { throw "Test report was not saved by $from" }
+            Stop-App
 
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $setup = (Get-ChildItem 'dist-electron' -Filter '*Setup*.exe' | Select-Object -First 1).FullName
-          $base = Start-App (Install-Setup $setup $version)
-          $after = Invoke-RestMethod "$base/api/reports/$($report.id)" | ConvertTo-Json -Depth 10
-          Stop-App
-          if ($before -ne $after) { throw "Saved report changed during upgrade.`nBefore: $before`nAfter: $after" }
-          Write-Host "PASS: upgrade from 1.1.9 to $version kept the saved report unchanged"
+            $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+            $setup = (Get-ChildItem 'dist-electron' -Filter '*Setup*.exe' | Select-Object -First 1).FullName
+            $exePath = Install-Setup $setup $version
+            $base = Start-App $exePath
+            $after = Invoke-RestMethod "$base/api/reports/$($report.id)" | ConvertTo-Json -Depth 10
+            Stop-App
+            if ($before -ne $after) { throw "Saved report changed during upgrade.`nBefore: $before`nAfter: $after" }
+            Write-Host "PASS: upgrade from $from to $version kept the saved report unchanged"
+            $uninstall = Start-Process -FilePath (Join-Path (Split-Path $exePath) 'Uninstall Expense Track.exe') -ArgumentList '/S' -Wait -PassThru
+            if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed with exit code $($uninstall.ExitCode)" }
+            for ($i = 0; $i -lt 30 -and (Get-Installed).Count; $i++) { Start-Sleep -Seconds 1 }
+            if ((Get-Installed).Count) { throw 'App is still registered after uninstall' }
+          }
 
       # ── 8. Extract version from tag (strips leading 'v') ─────────────────────
       - name: Extract version

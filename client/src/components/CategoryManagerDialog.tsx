@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import type { Category } from "@shared/schema";
 import { Plus, Trash2, GripVertical } from "lucide-react";
 
@@ -19,6 +20,7 @@ export default function CategoryManagerDialog({ open, onOpenChange, reportType }
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState("");
+  const [deleting, setDeleting] = useState<Category | null>(null);
 
   const { data: categories = [], isLoading } = useQuery<Category[]>({
     queryKey: ["/api/categories", reportType],
@@ -64,6 +66,7 @@ export default function CategoryManagerDialog({ open, onOpenChange, reportType }
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/categories", reportType] });
     },
+    onError: () => toast({ title: "Could not delete category", variant: "destructive" }),
   });
 
   const handleAdd = () => {
@@ -132,7 +135,7 @@ export default function CategoryManagerDialog({ open, onOpenChange, reportType }
               ) : (
                 <button
                   className="opacity-0 group-hover:opacity-100 p-1 rounded text-muted-foreground hover:text-destructive transition-all"
-                  onClick={() => deleteMutation.mutate(cat.id)}
+                  onClick={() => setDeleting(cat)}
                   data-testid={`button-delete-category-${cat.id}`}
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -155,6 +158,14 @@ export default function CategoryManagerDialog({ open, onOpenChange, reportType }
             <Plus className="w-4 h-4" /> Add
           </Button>
         </div>
+
+        <ConfirmDeleteDialog
+          open={deleting !== null}
+          title="Delete this category?"
+          description={`"${deleting?.name}" will be removed from the ${reportType} category list. Expenses already saved with it are not deleted.`}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => { if (deleting) deleteMutation.mutate(deleting.id); setDeleting(null); }}
+        />
       </DialogContent>
     </Dialog>
   );

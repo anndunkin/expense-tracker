@@ -1,3 +1,4 @@
+import { isRateMissing } from "@shared/currency";
 import { useParams, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -144,7 +145,7 @@ export default function PrintReportPage() {
                       )}
                       {item.currency !== "USD" && !item.isMileage && (
                         <span className="text-gray-500 text-xs ml-1">
-                          ({item.currency} {formatAmt(item.amount)} @ {item.exchangeRate.toFixed(4)})
+                          ({item.currency} {formatAmt(item.amount)} {isRateMissing(item) ? "– exchange rate needed" : `@ ${item.exchangeRate.toFixed(4)}`})
                         </span>
                       )}
                     </td>
@@ -186,7 +187,7 @@ export default function PrintReportPage() {
                       <span>{item.purpose || "—"}</span>
                       {item.currency !== "USD" && (
                         <span className="text-gray-500 text-xs ml-1">
-                          ({item.currency} {formatAmt(item.amount)} @ {item.exchangeRate.toFixed(4)})
+                          ({item.currency} {formatAmt(item.amount)} {isRateMissing(item) ? "– exchange rate needed" : `@ ${item.exchangeRate.toFixed(4)}`})
                         </span>
                       )}
                       <span className="ml-2 text-xs text-blue-700 font-medium">[Corporate Card]</span>

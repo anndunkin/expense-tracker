@@ -17,12 +17,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/components/ThemeProvider";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import CategoryManagerDialog from "@/components/CategoryManagerDialog";
 import type { ExpenseReport, ExpenseItem, Category } from "@shared/schema";
 import { SETTINGS_KEYS } from "@shared/schema";
 import {
   type MileageRate, formatRate, localToday, mileageAmount, mileageDate, rateForDate, rateUsed, readMileageRates,
 } from "@shared/mileage";
+import { convert, isRateMissing, isRatePending, rateForAmountEdit } from "@shared/currency";
 import {
   ArrowLeft, Plus, Trash2, Save, FileDown, Printer, FolderOpen,
   Moon, Sun, Receipt, Plane, Calendar, Settings2, DollarSign,
@@ -104,7 +106,8 @@ export default function ReportEditorPage() {
   // Detect if running inside Electron (preload exposes window.electronAPI)
   const isElectron = typeof window !== "undefined" && !!(window as any).electronAPI;
   const [exchangeRateCache, setExchangeRateCache] = useState<Record<string, number>>({ USD: 1 });
-  const [fetchingRates, setFetchingRates] = useState<Record<string, boolean>>({});
+  const [rateStatus, setRateStatus] = useState<Record<string, "loading" | "failed">>({});
+  const [deletingItem, setDeletingItem] = useState<ItemRow | null>(null);
 
   // Load existing report
   const { data: existingData } = useQuery<{ report: ExpenseReport; items: ExpenseItem[] }>({
@@ -197,20 +200,23 @@ export default function ReportEditorPage() {
 
   // Exchange rate fetch
   const fetchRate = useCallback(async (code: string) => {
-    if (code === "USD" || exchangeRateCache[code] !== undefined || fetchingRates[code]) return;
-    setFetchingRates(f => ({ ...f, [code]: true }));
+    if (code === "USD" || exchangeRateCache[code] !== undefined || rateStatus[code] === "loading") return;
+    setRateStatus(s => ({ ...s, [code]: "loading" }));
     try {
       const res = await apiRequest("GET", `/api/exchange-rate/${code}`);
       const data = await res.json();
-      if (data.rateToUsd) {
-        setExchangeRateCache(c => ({ ...c, [code]: data.rateToUsd }));
-      }
+      if (!data.rateToUsd) throw new Error("No rate returned");
+      setExchangeRateCache(c => ({ ...c, [code]: data.rateToUsd }));
+      setRateStatus(({ [code]: _done, ...rest }) => rest);
     } catch {
-      toast({ title: `Could not fetch rate for ${code}`, variant: "destructive" });
-    } finally {
-      setFetchingRates(f => ({ ...f, [code]: false }));
+      setRateStatus(s => ({ ...s, [code]: "failed" }));
+      toast({
+        title: `Could not get the ${code} exchange rate`,
+        description: `${code} items without a rate count as $0.00 until you choose "Get rate".`,
+        variant: "destructive",
+      });
     }
-  }, [exchangeRateCache, fetchingRates]);
+  }, [exchangeRateCache, rateStatus]);
 
   // Save report
   const createReport = useMutation({
@@ -430,7 +436,12 @@ export default function ReportEditorPage() {
 
   const removeItem = async (item: ItemRow) => {
     if (item.id) {
-      await apiRequest("DELETE", `/api/items/${item.id}`);
+      try {
+        await apiRequest("DELETE", `/api/items/${item.id}`);
+      } catch {
+        toast({ title: "Could not delete item", variant: "destructive" });
+        return;
+      }
     }
     // Keep every item that is NOT the one being removed.
     // Use a stable unique key: prefer db id, fall back to _tempId.
@@ -460,29 +471,29 @@ export default function ReportEditorPage() {
         }
       }
       if ("currency" in patch && patch.currency && !updated.isMileage) {
-        fetchRate(patch.currency);
-        const rate = exchangeRateCache[patch.currency] ?? 1;
-        updated.amountUsd = Math.round((updated.amount ?? 0) * rate * 100) / 100;
-        updated.exchangeRate = rate;
+        Object.assign(updated, convert(updated.amount, exchangeRateCache[patch.currency]));
       }
       if ("amount" in patch && !updated.isMileage) {
-        const rate = exchangeRateCache[updated.currency ?? "USD"] ?? 1;
-        updated.amountUsd = Math.round((patch.amount ?? 0) * rate * 100) / 100;
-        updated.exchangeRate = rate;
+        Object.assign(updated, convert(patch.amount, rateForAmountEdit(item, exchangeRateCache)));
       }
       return updated;
     }));
   };
 
-  // Effect: re-calc USD when exchange rate fetched
+  // Get rates for items still waiting for one, and convert only those items.
+  // Items that already have a rate keep it, so saved amounts never drift.
   useEffect(() => {
-    setItems(prev => prev.map(item => {
-      if (!item.currency || item.currency === "USD" || item.isMileage) return item;
-      const rate = exchangeRateCache[item.currency];
-      if (!rate) return item;
-      return { ...item, amountUsd: Math.round((item.amount ?? 0) * rate * 100) / 100, exchangeRate: rate };
-    }));
-  }, [exchangeRateCache]);
+    const pending = items.filter(isRatePending);
+    for (const code of new Set(pending.map(i => i.currency!))) {
+      if (!rateStatus[code]) fetchRate(code);
+    }
+    if (pending.some(i => i.amount && exchangeRateCache[i.currency!])) {
+      setItems(prev => prev.map(i =>
+        isRatePending(i) && exchangeRateCache[i.currency!]
+          ? { ...i, ...convert(i.amount, exchangeRateCache[i.currency!]) }
+          : i));
+    }
+  }, [items, exchangeRateCache, rateStatus, fetchRate]);
 
   // Totals
   const reimbursableItems = items.filter(i => !i.billedToCard);
@@ -714,8 +725,12 @@ export default function ReportEditorPage() {
                   rType={rType}
                   categoryNames={categoryNames}
                   onUpdate={(patch) => updateItem(idx, patch)}
-                  onRemove={() => removeItem(item)}
-                  onCurrencyChange={(code) => fetchRate(code)}
+                  rateLoading={rateStatus[item.currency ?? ""] === "loading"}
+                  onRemove={() => setDeletingItem(item)}
+                  onGetRate={() => {
+                    updateItem(idx, { currency: item.currency });
+                    fetchRate(item.currency!);
+                  }}
                 />
               ))}
             </div>
@@ -778,6 +793,14 @@ export default function ReportEditorPage() {
         open={showCategoryMgr}
         onOpenChange={setShowCategoryMgr}
         reportType={rType}
+      />
+
+      <ConfirmDeleteDialog
+        open={deletingItem !== null}
+        title="Delete this expense item?"
+        description={`${deletingItem?.purpose || deletingItem?.category || "This item"} ($${(deletingItem?.amountUsd ?? 0).toFixed(2)}) will be removed right away, even if you don't save the report.`}
+        onCancel={() => setDeletingItem(null)}
+        onConfirm={() => { if (deletingItem) removeItem(deletingItem); setDeletingItem(null); }}
       />
 
       {/* ─── Unsaved-changes confirmation ──────────────────────────────────────
@@ -927,7 +950,7 @@ export default function ReportEditorPage() {
 
 // ─── Item Row Component ───────────────────────────────────────────────────────
 function ItemRowComponent({
-  item, mileageRate, mileageRates, idx, rType, categoryNames, onUpdate, onRemove, onCurrencyChange
+  item, mileageRate, mileageRates, idx, rType, categoryNames, rateLoading, onUpdate, onRemove, onGetRate
 }: {
   item: ItemRow;
   mileageRate: number;
@@ -935,9 +958,10 @@ function ItemRowComponent({
   idx: number;
   rType: "monthly" | "travel";
   categoryNames: string[];
+  rateLoading: boolean;
   onUpdate: (patch: Partial<ItemRow>) => void;
   onRemove: () => void;
-  onCurrencyChange: (code: string) => void;
+  onGetRate: () => void;
 }) {
   const isMileage = item.category === "Mileage Reimbursement";
   const dateInputRef = useRef<HTMLInputElement>(null);
@@ -1055,7 +1079,7 @@ function ItemRowComponent({
           miles
         </div>
       ) : (
-        <Select value={item.currency ?? "USD"} onValueChange={v => { onUpdate({ currency: v }); onCurrencyChange(v); }}>
+        <Select value={item.currency ?? "USD"} onValueChange={v => onUpdate({ currency: v })}>
           <SelectTrigger className="h-8 text-xs [&>span]:text-left" data-testid={`select-currency-${idx}`}>
             <SelectValue />
           </SelectTrigger>
@@ -1115,6 +1139,18 @@ function ItemRowComponent({
             <p className="text-xs text-muted-foreground leading-none mt-0.5">
               {item.currency} {(item.amount ?? 0).toFixed(2)}
             </p>
+            {isRateMissing(item) && !!item.amount && (
+              <button
+                type="button"
+                className="text-xs text-amber-700 dark:text-amber-400 underline"
+                title="This item has no exchange rate, so its USD amount is not reliable. Click to convert it at the current rate."
+                onClick={onGetRate}
+                disabled={rateLoading}
+                data-testid={`button-get-rate-${idx}`}
+              >
+                {rateLoading ? "Getting rate…" : "Get rate"}
+              </button>
+            )}
           </div>
         ) : (
           <span className="text-xs font-medium">${(item.amountUsd ?? 0).toFixed(2)}</span>

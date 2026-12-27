@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import MileageRatesCard from "@/components/MileageRatesCard";
 import { useTheme } from "@/components/ThemeProvider";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import type { Category } from "@shared/schema";
 import { SETTINGS_KEYS } from "@shared/schema";
 import {
@@ -285,6 +286,7 @@ function CategoryPanel({ reportType }: { reportType: "monthly" | "travel" }) {
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState("");
+  const [deleting, setDeleting] = useState<Category | null>(null);
 
   const { data: cats = [], isLoading } = useQuery<Category[]>({
     queryKey: ["/api/categories", reportType],
@@ -327,6 +329,7 @@ function CategoryPanel({ reportType }: { reportType: "monthly" | "travel" }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/categories", reportType] });
     },
+    onError: () => toast({ title: "Could not delete category", variant: "destructive" }),
   });
 
   return (
@@ -397,7 +400,7 @@ function CategoryPanel({ reportType }: { reportType: "monthly" | "travel" }) {
               ) : (
                 <button
                   className="opacity-0 group-hover:opacity-100 p-1 rounded text-muted-foreground hover:text-destructive transition-all flex-shrink-0"
-                  onClick={() => deleteMutation.mutate(cat.id)}
+                  onClick={() => setDeleting(cat)}
                   data-testid={`button-delete-category-${cat.id}`}
                   title="Delete category"
                 >
@@ -429,6 +432,14 @@ function CategoryPanel({ reportType }: { reportType: "monthly" | "travel" }) {
           <Plus className="w-4 h-4" /> Add
         </Button>
       </div>
+
+      <ConfirmDeleteDialog
+        open={deleting !== null}
+        title="Delete this category?"
+        description={`"${deleting?.name}" will be removed from the ${reportType} category list. Expenses already saved with it are not deleted.`}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => { if (deleting) deleteMutation.mutate(deleting.id); setDeleting(null); }}
+      />
     </div>
   );
 }

@@ -6,6 +6,20 @@ All notable changes to ExpenseTrack are documented here.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-27
+
+### Added
+- Deleting an expense item or a category (in Settings and in the report editor) asks for confirmation.
+- Items with no exchange rate show a "Get rate" link in the editor and "exchange rate needed" on printed reports.
+
+### Fixed
+- Editing the amount of a saved foreign-currency item uses that item's saved exchange rate. Previously it could be converted at 1:1 when the current rate had not loaded.
+- Loading a current exchange rate no longer recalculates other saved items in that currency.
+- When a rate cannot be retrieved, the USD amount stays at $0.00 and is marked, rather than being converted at 1:1. It is converted when the rate becomes available.
+
+### Validation
+- Added exchange rate tests, and extended the Electron test to cover currency edits and delete confirmations. The upgrade test now covers 1.1.9 and 1.2.0.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added
