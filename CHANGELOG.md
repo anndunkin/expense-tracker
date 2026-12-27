@@ -6,6 +6,22 @@ All notable changes to ExpenseTrack are documented here.
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-27
+
+### Changed
+- Updated the remaining app and build packages to current releases, including the Radix UI controls, TanStack Query, Vite, TypeScript 7.1.2 and `tar` 8.2.2.
+- Releases are built with Node.js 26. Updated the setup-node and release build actions.
+- The `keyv` and `cacheable-request` security pins are unchanged.
+
+### Removed
+- Packages the app did not use: Supabase, Axios, Framer Motion, Passport, `express-session`, `memorystore`, `ws`, `bufferutil`, `date-fns`, `next-themes`, `react-icons`, `tw-animate-css`, `@hookform/resolvers`, `@jridgewell/trace-mapping`, `zod-validation-error`, `autoprefixer`, `@tailwindcss/typography`, and their type packages.
+
+### Security
+- Turned on GitHub vulnerability alerts for the repository.
+
+### Validation
+- The upgrade test now also covers 1.3.0.
+
 ## [1.3.0] - 2026-12-27
 
 ### Changed
