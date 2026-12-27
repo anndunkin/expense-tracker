@@ -22,7 +22,7 @@ All notable changes to ExpenseTrack are documented here.
 - New items and submitted dates use the local date. Previously, evening entries could be dated the next day.
 
 ### Security
-- Cleared 18 npm audit advisories published since 1.1.9, mostly in build tools: updated `vite` to 8.4.6, `axios` to 1.23.0, `cross-spawn` to 7.1.2, and `es-toolkit` to 1.54.0, and set overrides for `tar` 8.1.12, `minimatch` 11.0.10, `postcss-selector-parser` 6.1.6, and Electron Builder's `semver` 7.8.6.
+- Cleared 18 npm audit advisories published since 1.1.9, mostly in build tools: updated `vite` to 8.4.6, `axios` to 1.23.0, `cross-spawn` to 7.1.2, and `es-toolkit` to 1.54.0, and set overrides for `tar` 8.1.12, `node-gyp` 13.2.0 (the first version compatible with `tar` 8), `minimatch` 11.0.10, `postcss-selector-parser` 6.1.6, and Electron Builder's `semver` 7.8.6.
 - Updated the bundled Electron runtime to 43.10.1. The `keyv` and `cacheable-request` pins are unchanged.
 
 ### Validation

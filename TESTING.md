@@ -155,3 +155,7 @@ EXPENSE_TRACK_BASE=http://127.0.0.1:<port> python3 tests/security_tests.py
 - **End-to-end UI tests** — No Playwright/Selenium tests against the browser UI.
 - **Performance tests** — No load or stress testing. This is a single-user local application.
 - **Electron packaging tests** — The packaged `.exe` is not automatically tested; it is manually verified on a Windows machine. Port allocation and server identity, however, *are* covered headlessly by `tests/port_isolation_tests.cjs`.
+
+## Upgrade test
+
+The Windows workflow installs 1.1.9 from its GitHub release, saves a report, installs the new build over it, and checks that the saved report is unchanged and only one version is installed.
