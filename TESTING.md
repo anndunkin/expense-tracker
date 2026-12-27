@@ -16,6 +16,26 @@ These cover prepaid-first chronological ordering, entry-order permutations,
 same-date stability, missing/invalid dates, non-mutation, and actual rendered
 monthly/travel report tables and totals using fixture data.
 
+Mileage rate tests also need no running server:
+
+```bash
+npm run test:mileage
+```
+
+The PDF and settings test runs in Electron against the built app with a
+temporary database. It prints a multi-page report while "Report saved" is
+showing, checks that nothing floats over the page, and exercises rate editing
+and date-based mileage through the real interface:
+
+```bash
+npm run build
+npm run test:pdf
+```
+
+It needs a `better-sqlite3` binding built for Electron (`npx electron-rebuild -f
+-w better-sqlite3`), or set `TEST_SQLITE_BINDING` to one. Set `PDF_TEST_OUT` to
+keep the PDFs and screenshots.
+
 Start the development server first:
 ```bash
 npm run dev

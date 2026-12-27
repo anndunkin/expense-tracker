@@ -57,9 +57,18 @@ jobs:
       - name: Test report ordering
         run: npm run test:report-order
 
+      - name: Test mileage rates
+        run: npm run test:mileage
+
       # ── 6. Build client + server bundle (esbuild + vite) ─────────────────────
       - name: Build
         run: npm run build
+
+      - name: Test PDF rendering and mileage settings
+        shell: bash
+        run: npm run test:pdf
+        env:
+          PDF_TEST_OUT: ${{ runner.temp }}/pdf-test
 
       # ── 7. Package with electron-builder (nsis) ──────────────────────────────
       - name: Package Windows installer

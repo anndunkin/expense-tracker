@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
+import MileageRatesCard from "@/components/MileageRatesCard";
 import { useTheme } from "@/components/ThemeProvider";
 import type { Category } from "@shared/schema";
 import { SETTINGS_KEYS } from "@shared/schema";
@@ -23,7 +24,7 @@ export default function SettingsPage() {
   const { theme, toggle } = useTheme();
 
   // ─── Report header settings ────────────────────────────────────────────────
-  const { data: settings = {} as Record<string, string> } = useQuery<Record<string, string>>({
+  const { data: settings = {} as Record<string, string>, isSuccess: settingsReady } = useQuery<Record<string, string>>({
     queryKey: ["/api/settings"],
     queryFn: async () => {
       const res = await apiRequest("GET", "/api/settings");
@@ -184,6 +185,8 @@ export default function SettingsPage() {
             <strong>Preview — Travel:</strong> {travelHeader || "Travel Expense Report"}
           </div>
         </Card>
+
+        <MileageRatesCard stored={settings[SETTINGS_KEYS.MILEAGE_RATES]} ready={settingsReady} />
 
         {/* ─── Default Save Location (Electron only) ────────────────── */}
         {isElectron && (

@@ -193,7 +193,7 @@ function buildMenu() {
     { label: "Help", submenu: [
       { label: "About ExpenseTrack", click: () => dialog.showMessageBox(mainWindow, {
         type: "info", title: "About Expense Track", message: "Expense Track",
-        detail: `Version ${app.getVersion()}\n\nExpense reporting for monthly and travel expenses.\n\nMileage reimbursed at 2026 IRS rate: $0.725/mile.`,
+        detail: `Version ${app.getVersion()}\n\nExpense reporting for monthly and travel expenses.\n\nMileage rates can be viewed and edited in Settings.`,
         buttons: ["OK"],
       })},
     ]},

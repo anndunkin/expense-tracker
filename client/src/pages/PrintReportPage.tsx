@@ -5,9 +5,9 @@ import { sortReportItems } from "@/lib/report-order";
 import { Button } from "@/components/ui/button";
 import type { ExpenseReport, ExpenseItem } from "@shared/schema";
 import { SETTINGS_KEYS } from "@shared/schema";
+import { formatRate, mileageDate, rateForDate, rateUsed, readMileageRates } from "@shared/mileage";
 import { ArrowLeft, Printer } from "lucide-react";
 
-const MILEAGE_RATE = 0.725;
 const MEAL_RATE = 0.5;
 
 export default function PrintReportPage() {
@@ -57,6 +57,15 @@ export default function PrintReportPage() {
     if (isNaN(dt.getTime())) return d;
     return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   };
+
+  // Show the rate each saved amount was actually calculated with.
+  const mileageRates = readMileageRates(settings[SETTINGS_KEYS.MILEAGE_RATES]);
+  const itemRate = (item: ExpenseItem) => rateUsed(
+    item.miles, item.amountUsd,
+    rateForDate(mileageRates, mileageDate(item.date, report.dateSubmitted)),
+    mileageRates,
+  );
+  const hasMileage = items.some(i => i.isMileage && i.miles > 0);
 
   const formatAmt = (n: number) => n.toFixed(2);
 
@@ -131,7 +140,7 @@ export default function PrintReportPage() {
                     <td className="py-2 pr-3 text-gray-900 align-top">
                       <span>{item.purpose || "—"}</span>
                       {item.isMileage && item.miles > 0 && (
-                        <span className="text-gray-500 text-xs ml-1">({item.miles} miles × $0.725)</span>
+                        <span className="text-gray-500 text-xs ml-1">({item.miles} miles × {formatRate(itemRate(item))})</span>
                       )}
                       {item.currency !== "USD" && !item.isMileage && (
                         <span className="text-gray-500 text-xs ml-1">
@@ -195,7 +204,8 @@ export default function PrintReportPage() {
           </div>
         )}
 
-        {/* Summary box */}
+        {/* Summary, signatures and footer stay together on one printed page */}
+        <div className="print-keep">
         <div className="mt-6 border border-gray-300 rounded p-4">
           <h2 className="text-sm font-bold text-gray-700 uppercase tracking-wide mb-3">Summary</h2>
           <div className="space-y-1.5">
@@ -228,7 +238,7 @@ export default function PrintReportPage() {
         </div>
 
         {/* Signatures */}
-        <div className="mt-10 grid grid-cols-2 gap-8 print:mt-16">
+        <div className="mt-10 grid grid-cols-2 gap-8">
           <div>
             <div className="border-b border-gray-400 pb-1 mb-1 h-10"></div>
             <p className="text-xs text-gray-600">Requestor Signature &amp; Date</p>
@@ -241,8 +251,9 @@ export default function PrintReportPage() {
 
         {/* Footer */}
         <div className="mt-8 pt-4 border-t border-gray-200 text-xs text-gray-400 flex justify-between">
-          <span>Mileage reimbursed at 2026 IRS standard rate: $0.725/mile</span>
+          <span>{hasMileage ? "Mileage reimbursed at the per-mile rate shown on each item" : ""}</span>
           <span>Generated {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</span>
+        </div>
         </div>
       </div>
 
@@ -251,6 +262,9 @@ export default function PrintReportPage() {
           .print\\:hidden { display: none !important; }
           body { background: white; }
           .print-page { max-width: 100%; margin: 0; padding: 1.5cm; }
+          .print-page tr, .print-keep { break-inside: avoid; }
+          .print-page h2 { break-after: avoid; }
+          .print-page thead { display: table-header-group; }
         }
       `}</style>
     </>
