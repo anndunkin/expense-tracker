@@ -24,7 +24,7 @@ import { SETTINGS_KEYS } from "@shared/schema";
 import {
   type MileageRate, formatRate, localToday, mileageAmount, mileageDate, rateForDate, rateUsed, readMileageRates,
 } from "@shared/mileage";
-import { convert, isRateMissing, isRatePending, rateForAmountEdit } from "@shared/currency";
+import { convert, isForeign, isRateDate, isRateMissing, isRatePending, rateDay, rateForAmountEdit } from "@shared/currency";
 import {
   ArrowLeft, Plus, Trash2, Save, FileDown, Printer, FolderOpen,
   Moon, Sun, Receipt, Plane, Calendar, Settings2, DollarSign,
@@ -105,7 +105,7 @@ export default function ReportEditorPage() {
 
   // Detect if running inside Electron (preload exposes window.electronAPI)
   const isElectron = typeof window !== "undefined" && !!(window as any).electronAPI;
-  const [exchangeRateCache, setExchangeRateCache] = useState<Record<string, number>>({ USD: 1 });
+  const [exchangeRateCache, setExchangeRateCache] = useState<Record<string, number>>({}); // by rateKey
   const [rateStatus, setRateStatus] = useState<Record<string, "loading" | "failed">>({});
   const [deletingItem, setDeletingItem] = useState<ItemRow | null>(null);
 
@@ -198,20 +198,24 @@ export default function ReportEditorPage() {
   const rateForItem = (date?: string) =>
     rateForDate(mileageRates, mileageDate(date, reportMeta.dateSubmitted));
 
-  // Exchange rate fetch
-  const fetchRate = useCallback(async (code: string) => {
-    if (code === "USD" || exchangeRateCache[code] !== undefined || rateStatus[code] === "loading") return;
-    setRateStatus(s => ({ ...s, [code]: "loading" }));
+  // Exchange rates are looked up per currency and expense date
+  const rateKey = (item: ItemRow) => `${item.currency}|${rateDay(item.date, reportMeta.dateSubmitted)}`;
+  const rateForKey = (item: ItemRow) => item.currency === "USD" ? 1 : exchangeRateCache[rateKey(item)];
+
+  const fetchRate = useCallback(async (key: string) => {
+    if (exchangeRateCache[key] !== undefined || rateStatus[key] === "loading") return;
+    const [code, date] = key.split("|");
+    setRateStatus(s => ({ ...s, [key]: "loading" }));
     try {
-      const res = await apiRequest("GET", `/api/exchange-rate/${code}`);
+      const res = await apiRequest("GET", `/api/exchange-rate/${code}?date=${date}`);
       const data = await res.json();
       if (!data.rateToUsd) throw new Error("No rate returned");
-      setExchangeRateCache(c => ({ ...c, [code]: data.rateToUsd }));
-      setRateStatus(({ [code]: _done, ...rest }) => rest);
+      setExchangeRateCache(c => ({ ...c, [key]: data.rateToUsd }));
+      setRateStatus(({ [key]: _done, ...rest }) => rest);
     } catch {
-      setRateStatus(s => ({ ...s, [code]: "failed" }));
+      setRateStatus(s => ({ ...s, [key]: "failed" }));
       toast({
-        title: `Could not get the ${code} exchange rate`,
+        title: `Could not get the ${code} exchange rate for ${date}`,
         description: `${code} items without a rate count as $0.00 until you choose "Get rate".`,
         variant: "destructive",
       });
@@ -470,11 +474,14 @@ export default function ReportEditorPage() {
           updated.exchangeRate = 1;
         }
       }
-      if ("currency" in patch && patch.currency && !updated.isMileage) {
-        Object.assign(updated, convert(updated.amount, exchangeRateCache[patch.currency]));
+      // A new currency, or a date edit that lands on a different day, needs that
+      // day's rate. Any other edit keeps the rate already saved on the item.
+      const dayChanged = "date" in patch && isForeign(updated) && rateKey(item) !== rateKey(updated);
+      if (("currency" in patch && patch.currency && !updated.isMileage) || dayChanged) {
+        Object.assign(updated, convert(updated.amount, rateForKey(updated)));
       }
       if ("amount" in patch && !updated.isMileage) {
-        Object.assign(updated, convert(patch.amount, rateForAmountEdit(item, exchangeRateCache)));
+        Object.assign(updated, convert(patch.amount, rateForAmountEdit(item, rateForKey(item))));
       }
       return updated;
     }));
@@ -484,16 +491,15 @@ export default function ReportEditorPage() {
   // Items that already have a rate keep it, so saved amounts never drift.
   useEffect(() => {
     const pending = items.filter(isRatePending);
-    for (const code of new Set(pending.map(i => i.currency!))) {
-      if (!rateStatus[code]) fetchRate(code);
+    for (const key of new Set(pending.map(rateKey))) {
+      // A year typed digit by digit passes through dates that have no rates.
+      if (!rateStatus[key] && isRateDate(key.split("|")[1])) fetchRate(key);
     }
-    if (pending.some(i => i.amount && exchangeRateCache[i.currency!])) {
+    if (pending.some(i => i.amount && rateForKey(i))) {
       setItems(prev => prev.map(i =>
-        isRatePending(i) && exchangeRateCache[i.currency!]
-          ? { ...i, ...convert(i.amount, exchangeRateCache[i.currency!]) }
-          : i));
+        isRatePending(i) && rateForKey(i) ? { ...i, ...convert(i.amount, rateForKey(i)) } : i));
     }
-  }, [items, exchangeRateCache, rateStatus, fetchRate]);
+  }, [items, reportMeta.dateSubmitted, exchangeRateCache, rateStatus, fetchRate]);
 
   // Totals
   const reimbursableItems = items.filter(i => !i.billedToCard);
@@ -725,11 +731,11 @@ export default function ReportEditorPage() {
                   rType={rType}
                   categoryNames={categoryNames}
                   onUpdate={(patch) => updateItem(idx, patch)}
-                  rateLoading={rateStatus[item.currency ?? ""] === "loading"}
+                  rateLoading={rateStatus[rateKey(item)] === "loading"}
                   onRemove={() => setDeletingItem(item)}
                   onGetRate={() => {
                     updateItem(idx, { currency: item.currency });
-                    fetchRate(item.currency!);
+                    fetchRate(rateKey(item));
                   }}
                 />
               ))}
@@ -784,6 +790,7 @@ export default function ReportEditorPage() {
           <span>
             Mileage uses the rate in effect on each expense date, currently{" "}
             <strong>{formatRate(rateForDate(mileageRates, localToday()))} per mile</strong>. Rates can be changed in Settings.
+            Foreign expenses use the European Central Bank rate for the expense date; weekends and holidays use the last rate published before them.
             Meals are tax deductible at 50% per IRS guidelines.
           </span>
         </div>
@@ -1143,7 +1150,7 @@ function ItemRowComponent({
               <button
                 type="button"
                 className="text-xs text-amber-700 dark:text-amber-400 underline"
-                title="This item has no exchange rate, so its USD amount is not reliable. Click to convert it at the current rate."
+                title="This item has no exchange rate, so its USD amount is not reliable. Click to convert it at the rate for its date."
                 onClick={onGetRate}
                 disabled={rateLoading}
                 data-testid={`button-get-rate-${idx}`}

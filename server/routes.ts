@@ -7,7 +7,9 @@ import {
   insertCategorySchema,
 } from "@shared/schema";
 import { SETTINGS_KEYS } from "@shared/schema";
-import { validateMileageRates } from "@shared/mileage";
+import { localToday, validateMileageRates } from "@shared/mileage";
+import { FIRST_RATE_DATE, isRateDate } from "@shared/currency";
+import { fetchDailyRate, isRateFinal } from "./exchange-rates";
 import { z } from "zod";
 
 // Strip the X-Powered-By header globally — no need to advertise our stack
@@ -165,33 +167,26 @@ export async function registerRoutes(httpServer: Server, app: Express) {
   });
 
   // ─── Exchange rates ───────────────────────────────────────────────────────────
+  // The rate published for a date (today if omitted). Weekends and holidays use
+  // the last rate published before them.
   app.get("/api/exchange-rate/:code", async (req, res) => {
     const code = req.params.code.toUpperCase();
-    if (code === "USD") return res.json({ currencyCode: "USD", rateToUsd: 1 });
-
-    // Check cache (1 hour TTL)
-    const cached = storage.getExchangeRate(code);
-    if (cached) {
-      const ageMs = Date.now() - new Date(cached.updatedAt).getTime();
-      if (ageMs < 3600000) return res.json(cached);
+    const today = localToday();
+    const date = req.query.date ?? today;
+    if (!/^[A-Z]{3}$/.test(code)) return res.status(400).json({ error: "Invalid currency code" });
+    if (typeof date !== "string" || !isRateDate(date, today)) {
+      return res.status(400).json({ error: `Date must be from ${FIRST_RATE_DATE} to today` });
     }
+    if (code === "USD") return res.json({ currencyCode: "USD", date, rateDate: date, rateToUsd: 1 });
 
-    // Fetch from open exchange rates (free, no key needed for basic rates)
+    const saved = storage.getExchangeRate(code, date);
+    if (saved) return res.json(saved);
     try {
-      const response = await fetch(`https://open.er-api.com/v6/latest/USD`);
-      const data = await response.json() as any;
-      if (data.rates && data.rates[code]) {
-        const rateToUsd = 1 / data.rates[code];
-        const saved = storage.upsertExchangeRate({
-          currencyCode: code,
-          rateToUsd,
-          updatedAt: new Date().toISOString(),
-        });
-        return res.json(saved);
-      }
-      return res.status(404).json({ error: `Currency ${code} not found` });
-    } catch (e) {
-      if (cached) return res.json(cached);
+      const rate = await fetchDailyRate(code, date);
+      if (!rate) return res.status(404).json({ error: `No ${code} rate for ${date}` });
+      if (isRateFinal(rate)) storage.saveExchangeRate(rate);
+      return res.json(rate);
+    } catch {
       return res.status(503).json({ error: "Exchange rate service unavailable" });
     }
   });

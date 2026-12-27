@@ -2,7 +2,7 @@
 
 A professional desktop expense reporting application for Windows. Supports monthly and travel expense reports with foreign currency conversion, corporate credit card tracking, mileage reimbursement, and printable PDF-ready output.
 
-**Current release: v1.2.2**
+**Current release: v1.3.0**
 
 ---
 
@@ -14,7 +14,7 @@ A professional desktop expense reporting application for Windows. Supports month
 
 ### Financial Tracking
 - **Mileage reimbursement** — enter miles; the amount is calculated from the IRS rate in effect on the expense date ($0.725/mile from January 1, 2026; $0.76/mile from July 1, 2026). Rates can be added, edited, or deleted in **Settings → Mileage Rates**. Changing a rate never changes saved mileage; the editor flags items whose saved rate differs from the rate for their date
-- **Foreign currency** — enter amounts in any of 20 supported currencies; live exchange rates convert to USD automatically; both original and USD amounts appear on the report
+- **Foreign currency** — enter amounts in any of 20 supported currencies; amounts convert to USD at the exchange rate for the expense date (weekends and holidays use the last published rate); both original and USD amounts appear on the report
 - **Corporate credit card** — mark individual items as billed to corporate card; report totals split between reimbursable and corporate card amounts
 - **Tax deductibility** — all items are 100% deductible except meals (50%); tax-deductible subtotal calculated automatically
 
@@ -38,7 +38,7 @@ A professional desktop expense reporting application for Windows. Supports month
 | Backend | [Express](https://expressjs.com/) 5 (runs in-process inside Electron) |
 | Database | [SQLite](https://www.sqlite.org/) via [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) 13 + [Drizzle ORM](https://orm.drizzle.team/) |
 | Validation | [Zod](https://zod.dev/) 4 — enforced on every API write path |
-| Exchange rates | [open.er-api.com](https://www.exchangerate-api.com/) (free tier, no key required) — 1-hour cache |
+| Exchange rates | European Central Bank daily reference rates through [Frankfurter](https://frankfurter.dev/) (no key required). AED, which the ECB does not publish, uses Frankfurter's combined central bank rate. Final rates are stored locally |
 | Bundler | [Vite](https://vite.dev/) 8 + [esbuild](https://esbuild.github.io/) — client and single-file `dist/index.cjs` server bundle |
 | Packaging | [electron-builder](https://www.electron.build/) 26 — produces a self-contained zip |
 
@@ -172,7 +172,7 @@ All endpoints are served at `http://localhost:5000`.
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/exchange-rate/:code` | Get USD rate for currency code (cached 1 hour) |
+| `GET` | `/api/exchange-rate/:code?date=YYYY-MM-DD` | Get the USD rate for a date, 1999-01-04 to today (default today). Returns `rateDate`, the day the rate was published |
 
 ---
 
@@ -210,6 +210,14 @@ All endpoints are served at `http://localhost:5000`.
 | `miles` | REAL | Miles driven (mileage items only) |
 | `billed_to_card` | INTEGER (bool) | True if charged to corporate credit card |
 | `notes` | TEXT | Optional notes |
+
+### `daily_exchange_rates`
+| Column | Type | Description |
+|---|---|---|
+| `currency_code` | TEXT | ISO currency code (primary key with `date`) |
+| `date` | TEXT | Expense date looked up |
+| `rate_date` | TEXT | Date the rate was published |
+| `rate_to_usd` | REAL | US dollars per unit |
 | `sort_order` | INTEGER | Display order within report |
 
 ---
