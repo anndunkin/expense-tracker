@@ -25,7 +25,7 @@ async function main() {
     DATA_DIR: dataDir, PORT: String(port), HOST: "127.0.0.1", NODE_ENV: "production",
     STATIC_DIR: path.join(root, "dist", "public"),
     BETTER_SQLITE3_BINDING: process.env.TEST_SQLITE_BINDING
-      || path.join(root, "node_modules/better-sqlite3/build/Release/better_sqlite3.node"),
+      || path.join(root, `node_modules/better-sqlite3/prebuilds/${process.platform}-${process.arch}.node`),
   });
   require(path.join(root, "dist", "index.cjs"));
   await waitForOwnServer(port);

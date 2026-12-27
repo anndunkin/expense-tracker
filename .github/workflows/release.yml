@@ -14,7 +14,7 @@ permissions:
 jobs:
   build-and-release:
     name: Build Windows x64 and publish release
-    runs-on: windows-latest   # must be Windows to compile better-sqlite3 for the Electron ABI and build the NSIS installer
+    runs-on: windows-latest   # must be Windows to build and test the NSIS installer
 
     steps:
       # ── 1. Checkout full history so the tag commit is available ──────────────
@@ -34,23 +34,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # ── 4. Refresh the vendored prebuilt better-sqlite3 binary ────────────────
-      # electron-builder.yml has nodeGypRebuild/npmRebuild disabled and instead
-      # copies build/native-win-x64/better_sqlite3.node via extraResources. That
-      # vendored file was previously built for Electron ABI 145 (Electron 41) and
-      # is now stale for Electron 43.4.0 (ABI 148). better-sqlite3's official
-      # prebuilds only cover up to ABI 146 (Electron 42), so we compile it fresh
-      # here on a real Windows runner and overwrite the vendored copy before
-      # packaging.
-      - name: Rebuild better-sqlite3 for Electron and refresh vendored binary
-        shell: bash
-        run: |
-          npx electron-rebuild -f -w better-sqlite3
-          mkdir -p build/native-win-x64
-          cp node_modules/better-sqlite3/build/Release/better_sqlite3.node build/native-win-x64/better_sqlite3.node
-          echo "Refreshed build/native-win-x64/better_sqlite3.node for Electron 43 (ABI 148)"
-
-      # ── 5. Type-check and report ordering regression tests ──────────────────
+      # ── 4. Type-check and report ordering regression tests ──────────────────
       - name: Type-check
         run: npm run check
 
@@ -63,7 +47,7 @@ jobs:
       - name: Test exchange rate rules
         run: npm run test:currency
 
-      # ── 6. Build client + server bundle (esbuild + vite) ─────────────────────
+      # ── 5. Build client + server bundle (esbuild + vite) ─────────────────────
       - name: Build
         run: npm run build
 
@@ -73,28 +57,30 @@ jobs:
         env:
           PDF_TEST_OUT: ${{ runner.temp }}/pdf-test
 
-      # ── 7. Package with electron-builder (nsis) ──────────────────────────────
+      # ── 6. Package with electron-builder (nsis) ──────────────────────────────
       - name: Package Windows installer
         run: npx electron-builder --config electron-builder.yml --win --x64 --publish never
         env:
           # No signing certificate configured in CI — produces a valid unsigned installer.
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
-      - name: Verify packaged SQLite binding and executable icon
+      - name: Verify packaged SQLite binding
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $rebuiltPath = 'node_modules/better-sqlite3/build/Release/better_sqlite3.node'
-          $vendoredPath = 'build/native-win-x64/better_sqlite3.node'
-          $packagedPath = 'dist-electron/win-unpacked/resources/native/better_sqlite3.node'
-          $rebuiltHash = (Get-FileHash $rebuiltPath -Algorithm SHA256).Hash
-          $vendoredHash = (Get-FileHash $vendoredPath -Algorithm SHA256).Hash
-          $packagedHash = (Get-FileHash $packagedPath -Algorithm SHA256).Hash
-          if (($rebuiltHash -ne $vendoredHash) -or ($rebuiltHash -ne $packagedHash)) {
-            throw 'Rebuilt, vendored and packaged SQLite bindings must match'
-          }
-          Write-Host "PASS: rebuilt, vendored and packaged SQLite bindings match ($rebuiltHash)"
+          $source = 'node_modules/better-sqlite3/prebuilds/win32-x64.node'
+          $unpacked = 'dist-electron/win-unpacked/resources/native'
+          $bindings = @(Get-ChildItem $unpacked -Recurse -Filter '*.node')
+          if ($bindings.Count -ne 1) { throw "Expected one packaged native binding, found $($bindings.Count)" }
+          $expected = (Get-FileHash $source -Algorithm SHA256).Hash
+          $actual = (Get-FileHash $bindings[0].FullName -Algorithm SHA256).Hash
+          if ($expected -ne $actual) { throw 'Packaged SQLite binding differs from the published package' }
+          Write-Host "PASS: packaged SQLite binding matches better-sqlite3 ($actual)"
 
+      - name: Verify executable icon
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
           Add-Type -AssemblyName System.Drawing
           function Get-RenderedIconHash([System.Drawing.Icon]$icon) {
             $bitmap = New-Object System.Drawing.Bitmap(32, 32)
@@ -171,7 +157,7 @@ jobs:
           if (Test-Path $appExe.FullName) { throw 'Application executable remains after uninstall' }
           Write-Host 'PASS: installer install, application launch, and uninstall'
 
-      - name: Test upgrades from 1.1.9 and 1.2.0 keep saved reports
+      - name: Test upgrades from 1.1.9, 1.2.0 and 1.2.1 keep saved reports
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -212,7 +198,7 @@ jobs:
             for ($i = 0; $i -lt 30 -and (Get-Process -Name 'Expense Track' -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
           }
 
-          foreach ($from in '1.1.9', '1.2.0') {
+          foreach ($from in '1.1.9', '1.2.0', '1.2.1') {
             $old = Join-Path $env:RUNNER_TEMP "previous-$from"
             gh release download "v$from" --repo $env:GITHUB_REPOSITORY --pattern '*Setup.exe' --dir $old
             if ($LASTEXITCODE -ne 0) { throw "Could not download $from" }

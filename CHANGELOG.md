@@ -6,6 +6,18 @@ All notable changes to ExpenseTrack are documented here.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-27
+
+### Security
+- Updated Electron from 43.x to 45.8.2. Support for Electron 43 is scheduled to end on January 4, 2027.
+
+### Changed
+- Updated `better-sqlite3` from 12.x to 13.2.0. It ships one Windows binary that works across Node.js and Electron versions, so builds no longer recompile it for each Electron release. Existing data files open unchanged.
+- Removed the vendored SQLite binary. Installing or testing from source requires Node.js 22 or later.
+
+### Validation
+- The upgrade test now covers 1.1.9, 1.2.0 and 1.2.1.
+
 ## [1.2.1] - 2026-12-27
 
 ### Added

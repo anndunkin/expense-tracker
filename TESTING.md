@@ -32,8 +32,8 @@ npm run build
 npm run test:pdf
 ```
 
-It needs a `better-sqlite3` binding built for Electron (`npx electron-rebuild -f
--w better-sqlite3`), or set `TEST_SQLITE_BINDING` to one. Set `PDF_TEST_OUT` to
+It uses the binary shipped with `better-sqlite3`; set `TEST_SQLITE_BINDING` to
+test a different one. Set `PDF_TEST_OUT` to
 keep the PDFs and screenshots.
 
 Start the development server first:
@@ -158,7 +158,7 @@ EXPENSE_TRACK_BASE=http://127.0.0.1:<port> python3 tests/security_tests.py
 
 ## Upgrade test
 
-The Windows workflow repeats this for 1.1.9 and 1.2.0: install that release, save a report with mileage and foreign currency, install the new build over it, and check that the report is unchanged and only one version is installed.
+The Windows workflow repeats this for 1.1.9, 1.2.0 and 1.2.1: install that release, save a report with mileage and foreign currency, install the new build over it, and check that the report is unchanged and only one version is installed.
 
 ## Exchange rate tests
 

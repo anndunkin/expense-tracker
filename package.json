@@ -1,6 +1,6 @@
 {
   "name": "expensetrack",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -49,7 +49,7 @@
     "@supabase/supabase-js": "^2.109.0",
     "@tanstack/react-query": "^5.105.3",
     "axios": "^1.21.0",
-    "better-sqlite3": "^12.11.1",
+    "better-sqlite3": "^13.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -98,7 +98,7 @@
     "@vitejs/plugin-react": "^6.2.1",
     "autoprefixer": "^10.6.2",
     "drizzle-kit": "^0.31.11",
-    "electron": "^43.10.1",
+    "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "postcss": "^8.5.32",

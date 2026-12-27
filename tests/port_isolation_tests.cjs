@@ -224,7 +224,7 @@ async function main() {
           STATIC_DIR: path.join(__dirname, "..", "dist", "public"),
           // Mirror how Electron points the bundle at the native SQLite binding.
           BETTER_SQLITE3_BINDING: path.join(
-            __dirname, "..", "node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node",
+            __dirname, "..", "node_modules", "better-sqlite3", "prebuilds", `${process.platform}-${process.arch}.node`,
           ),
         },
         stdio: "ignore",
