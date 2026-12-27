@@ -1,6 +1,9 @@
+import { isCalendarDate, localToday, mileageDate } from "./mileage";
+
 // Exchange-rate rules for expense items. No foreign currency is saved at
 // exactly 1, so that value (the database default) means the rate is missing.
 export interface CurrencyItem {
+  date?: string | null;
   currency?: string | null;
   amount?: number | null;
   amountUsd?: number | null;
@@ -22,6 +25,21 @@ export function convert(amount: number | null | undefined, rate: number | undefi
   return { exchangeRate: rate, amountUsd: Math.round((amount ?? 0) * rate * 100) / 100 };
 }
 
-/** The item's own saved rate wins; the latest rate is used only when it has none. */
-export const rateForAmountEdit = (i: CurrencyItem, latest: Record<string, number>) =>
-  !isForeign(i) ? 1 : isRateMissing(i) ? latest[i.currency!] : i.exchangeRate!;
+/** The item's own saved rate wins; the looked-up rate is used only when it has none. */
+export const rateForAmountEdit = (i: CurrencyItem, lookedUp: number | undefined) =>
+  !isForeign(i) ? 1 : isRateMissing(i) ? lookedUp : i.exchangeRate!;
+
+/** First day the European Central Bank published reference rates. */
+export const FIRST_RATE_DATE = "1999-01-04";
+
+export const isRateDate = (date: string, today = localToday()) =>
+  isCalendarDate(date) && date >= FIRST_RATE_DATE && date <= today;
+
+/**
+ * The day whose exchange rate applies: the expense date. Prepaid items follow
+ * the same rule as mileage, and future dates use today's rate.
+ */
+export function rateDay(itemDate: string | null | undefined, dateSubmitted: string | undefined, today = localToday()) {
+  const date = mileageDate(itemDate ?? undefined, dateSubmitted, today);
+  return date > today ? today : date;
+}

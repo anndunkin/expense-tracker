@@ -539,6 +539,13 @@ elif r.status_code == 503:
 else:
     fail("GET /api/exchange-rate/EUR → 200 or 503", str(r.status_code))
 
+for bad in ("2026-02-30", "1998-12-31", "2999-01-01", "x"):
+    r = get(f"/api/exchange-rate/EUR?date={bad}")
+    if r.status_code == 400:
+        ok(f"EUR rate for {bad} rejected (400)")
+    else:
+        fail(f"EUR rate for {bad} rejected (400)", str(r.status_code))
+
 # USD rate is always 1
 r2 = get("/api/exchange-rate/USD")
 if r2.status_code == 200 and r2.json().get("rateToUsd") in (1, 1.0):

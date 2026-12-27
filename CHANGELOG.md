@@ -6,6 +6,16 @@ All notable changes to ExpenseTrack are documented here.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-27
+
+### Changed
+- Foreign expenses convert at the exchange rate for the expense date instead of the latest rate. Weekends and holidays use the last rate published before them. Items without a date use the submitted date, or today on drafts, as mileage does.
+- Rates are now European Central Bank daily reference rates, retrieved through Frankfurter. AED, which the ECB does not publish, uses a combined central bank rate.
+- Changing an item's date or currency looks up the rate for that day. Changing only the amount keeps the item's saved rate. Saved items are not recalculated.
+
+### Validation
+- Extended the exchange rate tests to cover rates by date, date edits, undated items, days with no rate, and the currency menu.
+
 ## [1.2.2] - 2026-12-27
 
 ### Security

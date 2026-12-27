@@ -30,12 +30,17 @@ async function main() {
   require(path.join(root, "dist", "index.cjs"));
   await waitForOwnServer(port);
   // Exchange rates come from a stub, so the test controls the rate and outages.
-  let rates = null;
+  let rates = null; // "CODE|date" → USD per unit; ECB does not quote AED
+  const requests = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, ...rest) => {
-    if (!String(url).startsWith("https://open.er-api.com/")) return realFetch(url, ...rest);
+    if (!String(url).startsWith("https://api.frankfurter.dev/v2/")) return realFetch(url, ...rest);
     if (!rates) throw new Error("offline");
-    return { json: async () => ({ rates }) };
+    const [, ecb, code, date] = String(url).match(/^https:\/\/api\.frankfurter\.dev\/v2(\/providers\/ecb)?\/rate\/([A-Z]{3})\/USD\?date=(.+)$/);
+    requests.push(`${code}|${date}`);
+    const rate = rates[`${code}|${date}`];
+    if ((ecb && code === "AED") || !rate) return new Response("{}", { status: ecb && code === "AED" ? 422 : 404 });
+    return Response.json({ date, base: code, quote: "USD", rate });
   };
   const base = `http://127.0.0.1:${port}`;
   const api = async (method, url, body) => {
@@ -181,7 +186,11 @@ async function main() {
   assert.deepEqual(await item(waiting.id), [0, 1], "no rate available: USD is not guessed");
   assert.deepEqual(await item(oldBug.id), [30, 1], "a suspect saved amount is flagged, not changed");
   fs.writeFileSync(path.join(outDir, "rate-needed.png"), (await win.webContents.capturePage()).toPNG());
-  rates = { EUR: 0.5, GBP: 0.8 };
+  const today = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`)(new Date());
+  rates = {
+    "EUR|2026-06-01": 2, "GBP|2026-06-01": 1.25, "EUR|2026-06-20": 1.5,
+    [`EUR|${today}`]: 1.1, [`AED|${today}`]: 0.25,
+  };
   await click("button-get-rate-3");
   await waitFor(`!${el("button-get-rate-3")}`, "EUR rate");
   await click("button-get-rate-2");
@@ -191,6 +200,46 @@ async function main() {
   assert.deepEqual(await item(waiting.id), [12.5, 1.25]);
   assert.deepEqual(await item(eur1.id), [132, 1.2], "loading a new rate leaves saved items alone");
   assert.deepEqual(await item(eur2.id), [60, 1.2], "loading a new rate leaves saved items alone");
+
+  // ── The expense date chooses the rate ─────────────────────────────────────
+  await type("input-date-0", "2026-06-20");
+  await new Promise(r => setTimeout(r, 500));
+  await save();
+  assert.deepEqual(await item(eur1.id), [165, 1.5], "a date edit uses that day's rate");
+  assert.deepEqual(await item(eur2.id), [60, 1.2], "other items are untouched");
+  await type("input-date-0", "0002-06-21");
+  await type("input-date-0", "2026-06-21");
+  await waitFor(el("button-get-rate-0"), "link when the day has no rate");
+  await save();
+  assert.deepEqual(await item(eur1.id), [0, 1], "another day's rate is never substituted");
+  assert.ok(!requests.some(r => r.includes("|0")), "partly typed years are not looked up");
+  await type("input-date-0", "");
+  await new Promise(r => setTimeout(r, 500));
+  await save();
+  assert.deepEqual(await item(eur1.id), [121, 1.1], "undated drafts use today's rate");
+  await type("input-date-0", "2026-06-20");
+  await new Promise(r => setTimeout(r, 500));
+  await click("checkbox-prepaid-0");
+  await new Promise(r => setTimeout(r, 500));
+  await save();
+  assert.deepEqual(await item(eur1.id), [121, 1.1], "prepaid items on drafts use today's rate");
+
+  const before = requests.length;
+  await click("button-add-item");
+  await type("input-amount-4", "40");
+  await waitFor(el("select-currency-4"));
+  await js(`${el("select-currency-4")}.focus(); ${el("select-currency-4")}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
+  await waitFor(`[...document.querySelectorAll('[role=option]')].some(o => o.textContent.includes("AED"))`, "currency menu");
+  await js(`{ const o = [...document.querySelectorAll('[role=option]')].find(o => o.textContent.includes("AED")); o.focus(); o.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }`);
+  await new Promise(r => setTimeout(r, 500));
+  await save();
+  const aed = (await api("GET", `/api/reports/${trip.id}`)).body.items.find(i => i.currency === "AED");
+  assert.deepEqual([aed.date, aed.amountUsd, aed.exchangeRate], [today, 10, 0.25], "a new item converts at its date's rate");
+  assert.ok(requests.length > before);
+  const lookups = requests.length;
+  assert.equal((await api("GET", "/api/exchange-rate/EUR?date=2026-06-20")).body.rateToUsd, 1.5);
+  assert.equal(requests.length, lookups, "published rates are stored");
+  fs.writeFileSync(path.join(outDir, "rates-by-date.png"), (await win.webContents.capturePage()).toPNG());
 
   // ── Deleting asks first ───────────────────────────────────────────────────
   const cancelThenConfirm = async (button, exists) => {

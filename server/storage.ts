@@ -4,11 +4,11 @@ import { eq, and } from "drizzle-orm";
 import path from "path";
 import fs from "fs";
 import {
-  expenseReports, expenseItems, categories, exchangeRates, appSettings,
+  expenseReports, expenseItems, categories, dailyExchangeRates, appSettings,
   type ExpenseReport, type InsertExpenseReport,
   type ExpenseItem, type InsertExpenseItem,
   type Category, type InsertCategory,
-  type ExchangeRate, type InsertExchangeRate,
+  type DailyExchangeRate,
   type AppSetting, DEFAULT_SETTINGS,
 } from "@shared/schema";
 
@@ -63,11 +63,12 @@ sqlite.exec(`
     is_default INTEGER NOT NULL DEFAULT 0
   );
 
-  CREATE TABLE IF NOT EXISTS exchange_rates (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+  CREATE TABLE IF NOT EXISTS daily_exchange_rates (
     currency_code TEXT NOT NULL,
+    date TEXT NOT NULL,
+    rate_date TEXT NOT NULL,
     rate_to_usd REAL NOT NULL,
-    updated_at TEXT NOT NULL
+    PRIMARY KEY (currency_code, date)
   );
 
   CREATE TABLE IF NOT EXISTS app_settings (
@@ -125,8 +126,8 @@ export interface IStorage {
   deleteCategory(id: number): void;
 
   // Exchange rates
-  getExchangeRate(code: string): ExchangeRate | undefined;
-  upsertExchangeRate(data: InsertExchangeRate): ExchangeRate;
+  getExchangeRate(code: string, date: string): DailyExchangeRate | undefined;
+  saveExchangeRate(data: DailyExchangeRate): void;
 
   // App settings
   getSettings(): Record<string, string>;
@@ -192,15 +193,12 @@ class SQLiteStorage implements IStorage {
   }
 
   // Exchange rates
-  getExchangeRate(code: string) {
-    return db.select().from(exchangeRates).where(eq(exchangeRates.currencyCode, code)).get();
+  getExchangeRate(code: string, date: string) {
+    return db.select().from(dailyExchangeRates)
+      .where(and(eq(dailyExchangeRates.currencyCode, code), eq(dailyExchangeRates.date, date))).get();
   }
-  upsertExchangeRate(data: InsertExchangeRate) {
-    const existing = this.getExchangeRate(data.currencyCode);
-    if (existing) {
-      return db.update(exchangeRates).set(data).where(eq(exchangeRates.currencyCode, data.currencyCode)).returning().get()!;
-    }
-    return db.insert(exchangeRates).values(data).returning().get();
+  saveExchangeRate(data: DailyExchangeRate) {
+    db.insert(dailyExchangeRates).values(data).onConflictDoNothing().run();
   }
 
   // App settings

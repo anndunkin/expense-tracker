@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, primaryKey } from "drizzle-orm/sqlite-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -153,13 +153,13 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
 };
 
 // ─── Exchange Rate Cache ─────────────────────────────────────────────────────
-export const exchangeRates = sqliteTable("exchange_rates", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+// One published rate per currency and expense date. `rateDate` is the day the
+// rate was published, which is earlier for weekends and holidays.
+export const dailyExchangeRates = sqliteTable("daily_exchange_rates", {
   currencyCode: text("currency_code").notNull(),
+  date: text("date").notNull(),
+  rateDate: text("rate_date").notNull(),
   rateToUsd: real("rate_to_usd").notNull(),
-  updatedAt: text("updated_at").notNull(),
-});
+}, t => [primaryKey({ columns: [t.currencyCode, t.date] })]);
 
-export const insertExchangeRateSchema = createInsertSchema(exchangeRates).omit({ id: true });
-export type InsertExchangeRate = z.infer<typeof insertExchangeRateSchema>;
-export type ExchangeRate = typeof exchangeRates.$inferSelect;
+export type DailyExchangeRate = typeof dailyExchangeRates.$inferSelect;
