@@ -6,6 +6,16 @@ All notable changes to ExpenseTrack are documented here.
 
 ## [Unreleased]
 
+## [1.3.3] - 2027-01-01
+
+### Security
+- Updated Electron from 45.8.2 to 45.8.3.
+- Patched packages used to build and package the app: `minimatch` 11.0.31 and `tar` 8.2.3.
+- The npm audit reports no known vulnerabilities.
+
+### Validation
+- The upgrade test now also covers 1.3.2.
+
 ## [1.3.2] - 2026-12-27
 
 ### Security
