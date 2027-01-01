@@ -6,6 +6,9 @@ All notable changes to ExpenseTrack are documented here.
 
 ## [Unreleased]
 
+### Changed
+- Updated build and test tools: `tsx` 4.23.18.
+
 ## [1.3.3] - 2027-01-01
 
 ### Security
